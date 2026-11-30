@@ -16,12 +16,20 @@ export async function configurePartnerProductionAccess(
     status: "Disabled" | "Enabled" | "Suspended";
     operatorIds: string[];
     allowedIps: string[];
+    postpaidCreditLimitPaise?: number;
+    postpaidBookingEnabled?: boolean;
+    postpaidCancellationEnabled?: boolean;
     password: string;
     reason: string;
   },
 ) {
   platformPermit(auth, "platform:partners:write");
   await verifyPlatformAction(auth, input.password);
+  const writeSettings = Object.fromEntries(
+    (["postpaidBookingEnabled", "postpaidCancellationEnabled"] as const)
+      .filter((key) => input[key] !== undefined)
+      .map((key) => [key, input[key]]),
+  );
   const partner: any = await P.ApiPartner.findById(partnerId);
   if (!partner) fail(404, "NOT_FOUND", "Partner not found");
   if (partner.onboardingStatus !== "Approved" || partner.status !== "Active")
@@ -67,9 +75,13 @@ export async function configurePartnerProductionAccess(
     },
     {
       $set: {
+        ...Object.fromEntries(Object.entries(writeSettings).map(([key, value]) => ["productionAccess." + key, value])),
         "productionAccess.status": input.status,
         "productionAccess.operatorIds": [...new Set(input.operatorIds)],
         "productionAccess.allowedIps": [...new Set(input.allowedIps)],
+        ...(input.postpaidCreditLimitPaise === undefined
+          ? {}
+          : { "productionAccess.postpaidCreditLimitPaise": input.postpaidCreditLimitPaise }),
         "productionAccess.updatedAt": new Date(),
         ...(input.status === "Enabled"
           ? {
@@ -109,6 +121,10 @@ export async function configurePartnerProductionAccess(
       operatorCount: new Set(input.operatorIds).size,
       ipLockEnabled: input.allowedIps.length > 0,
       credentialRevoked: input.status === "Disabled",
+      ...writeSettings,
+      ...(input.postpaidCreditLimitPaise === undefined
+        ? {}
+        : { postpaidCreditLimitPaise: input.postpaidCreditLimitPaise }),
     },
   );
   return updated.productionAccess;

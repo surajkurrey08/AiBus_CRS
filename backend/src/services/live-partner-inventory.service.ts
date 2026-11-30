@@ -51,7 +51,7 @@ function seatView(seats: Seat[], now: Date) {
 /** Read current, sellable CRS inventory for only the operators assigned to this partner. */
 export async function searchLivePartnerInventory(
   configuredOperatorIds: string[],
-  query: LiveInventoryQuery,
+  query: LiveInventoryQuery | { tripId: string; page: 1; limit: 1 },
   kind: VehicleKind = "all",
 ) {
   const operators = await M.Operator.find({
@@ -69,10 +69,15 @@ export async function searchLivePartnerInventory(
       "Production access is enabled, but none of this partner's allowed operators are currently approved and open for sales. Review the operator allowlist in Admin.",
     );
 
+  const selectedTrip = "tripId" in query
+    ? await M.Trip.findOne({ _id: query.tripId, operatorId: { $in: operatorIds } })
+        .select("routeId").lean()
+    : null;
   const routes = await M.Route.find({
     operatorId: { $in: operatorIds },
-    source: query.source,
-    destination: query.destination,
+    ...("tripId" in query
+      ? { _id: selectedTrip?.routeId ?? null }
+      : { source: query.source, destination: query.destination }),
     status: "Active",
   })
     .select("_id operatorId source destination boarding dropping")
@@ -101,7 +106,7 @@ export async function searchLivePartnerInventory(
   const candidates = await M.Trip.find({
     operatorId: { $in: operatorIds },
     routeId: { $in: routes.map((route) => route._id) },
-    journeyDate: query.journeyDate,
+    ...("tripId" in query ? { _id: query.tripId } : { journeyDate: query.journeyDate }),
     status: "Scheduled",
     inventoryOwner: "internal",
     bookingOpen: { $ne: false },
@@ -131,14 +136,14 @@ export async function searchLivePartnerInventory(
       operatorId: { $in: operatorIds },
       status: "Active",
     })
-      .select("make model modelName vehicleCategory")
+      .select("operatorId make model modelName vehicleCategory")
       .lean(),
     M.Bus.find({
       _id: { $in: candidates.map((trip: any) => trip.busId).filter(Boolean) },
       operatorId: { $in: operatorIds },
       status: "Active",
     })
-      .select("name type capacity amenities")
+      .select("operatorId name type capacity amenities")
       .lean(),
   ]);
   const carById = new Map(cars.map((car: any) => [String(car._id), car]));
@@ -148,13 +153,13 @@ export async function searchLivePartnerInventory(
   for (const trip of candidates as any[]) {
     const operator = operatorById.get(String(trip.operatorId));
     const route = routeById.get(String(trip.routeId));
-    if (!operator || !route) continue;
+    if (!operator || !route || String(route.operatorId) !== String(trip.operatorId)) continue;
 
     let vehicle: any;
     let vehicleType: "bus" | "car";
     if (trip.carId) {
       const car: any = carById.get(String(trip.carId));
-      if (!car || ["Bus", "Mini Bus"].includes(String(car.vehicleCategory)))
+      if (!car || String(car.operatorId) !== String(trip.operatorId) || ["Bus", "Mini Bus"].includes(String(car.vehicleCategory)))
         continue;
       vehicleType = "car";
       vehicle = {
@@ -165,7 +170,7 @@ export async function searchLivePartnerInventory(
       };
     } else {
       const bus: any = busById.get(String(trip.busId));
-      if (!bus) continue;
+      if (!bus || String(bus.operatorId) !== String(trip.operatorId)) continue;
       vehicleType = "bus";
       vehicle = {
         name: bus.name,

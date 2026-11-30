@@ -26,6 +26,7 @@ import {
   issuePartnerProductionCredential,
 } from "../services/partner-production-access.service.js";
 import { checkPassword } from "../services/auth.service.js";
+import { recordPartnerSettlementReceipt } from "../services/live-partner-settlement.service.js";
 import {
   adminInventoryOptions,
   adminInventoryView,
@@ -743,6 +744,18 @@ export function platformPartnersRouter(config: Config) {
         ),
       ),
     ),
+  );
+  r.post(
+    "/:id/production-settlement-receipts",
+    asyncRoute(async (req, res) => {
+      const input = z.object({
+        ...V.secretReview,
+        bookingId: oid,
+        amountPaise: z.number().int().positive().safe(),
+        bankReference: z.string().trim().min(1).max(128),
+      }).strict().parse(req.body);
+      ok(res, await recordPartnerSettlementReceipt(req.auth, oid.parse(req.params.id), input), undefined, 201);
+    }),
   );
   r.post(
     "/:id/production-credential",

@@ -271,6 +271,29 @@ export function ApiPartners({ user }: { user: Identity }) {
                               optional: true,
                             },
                             {
+                              name: "postpaidWritePermissions",
+                              label: "Production write permissions",
+                              multiple: true,
+                              optional: true,
+                              options: [
+                                { value: "booking", label: "Create postpaid bookings" },
+                                { value: "cancellation", label: "Request cancellation of own bookings" },
+                              ],
+                              value: JSON.stringify([
+                                ...(record.productionAccess?.postpaidBookingEnabled ? ["booking"] : []),
+                                ...(record.productionAccess?.postpaidCancellationEnabled ? ["cancellation"] : []),
+                              ]),
+                            },
+                            {
+                              name: "postpaidCreditLimitPaise",
+                              label: "Postpaid credit limit (paise)",
+                              type: "number",
+                              min: 0,
+                              max: Number.MAX_SAFE_INTEGER,
+                              value: String(record.productionAccess?.postpaidCreditLimitPaise ?? 0),
+                              helperText: "100 paise = INR 1. Saving a limit does not activate production booking.",
+                            },
+                            {
                               name: "allowedIps",
                               label: "Allowed backend IP addresses",
                               value: (record.productionAccess?.allowedIps || []).join(", "),
@@ -278,9 +301,12 @@ export function ApiPartners({ user }: { user: Identity }) {
                               optional: true,
                             },
                           ],
-                          (v) => ({
+                          ({ postpaidWritePermissions, ...v }) => ({
                             ...v,
+                            postpaidBookingEnabled: JSON.parse(postpaidWritePermissions || "[]").includes("booking"),
+                            postpaidCancellationEnabled: JSON.parse(postpaidWritePermissions || "[]").includes("cancellation"),
                             operatorIds: JSON.parse(v.operatorIds || "[]"),
+                            postpaidCreditLimitPaise: Number(v.postpaidCreditLimitPaise),
                             allowedIps: v.allowedIps.split(",").map((value: string) => value.trim()).filter(Boolean),
                           }),
                         )
@@ -301,6 +327,18 @@ export function ApiPartners({ user }: { user: Identity }) {
                     >
                       Issue or rotate production credential
                     </button>
+                    <button className="btn" onClick={() => open(
+                      "Record received partner settlement",
+                      "/production-settlement-receipts",
+                      [
+                        { name: "bookingId", label: "Production booking ID" },
+                        { name: "bankReference", label: "Bank receipt reference" },
+                        { name: "amountPaise", label: "Amount received (paise)", type: "number", min: 1, max: Number.MAX_SAFE_INTEGER },
+                      ],
+                      (values) => ({ ...values, amountPaise: Number(values.amountPaise) }),
+                    )}>
+                      Record settlement receipt
+                    </button>
                   </div>
                 )}
                 {operatorLoadError && writable && (
@@ -310,7 +348,7 @@ export function ApiPartners({ user }: { user: Identity }) {
                 )}
                 <h4>Production inventory API</h4>
                 <p>
-                  This read-only API reads current sellable trips from the CRS
+                  The inventory search reads current sellable trips from the CRS
                   primary database. It returns bus and car trips only for
                   operators selected under Production Access. The partner must
                   use the separate production credential; sandbox credentials
@@ -461,6 +499,8 @@ export function ApiPartners({ user }: { user: Identity }) {
             });
             if (form.path.endsWith("/production-credential"))
               setNotice(`Copy this production credential now. ${response.data.credential}`);
+            if (form.path.endsWith("/production-settlement-receipts"))
+              setNotice(`Settlement receipt recorded. Journal ID: ${response.data.journalId}`);
             setRevision((v) => v + 1);
           }}
         />

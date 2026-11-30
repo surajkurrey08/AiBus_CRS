@@ -43,7 +43,7 @@ export const Booking = model(
     paidAt: Date,
     fundingMethod: {
       type: String,
-      enum: ["gateway", "wallet", "credit", "cash", "counter_cash"],
+      enum: ["gateway", "wallet", "credit", "cash", "counter_cash", "partner_postpaid"],
     },
     passengers: [passenger],
     contact: { phone: String, email: String },

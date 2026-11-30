@@ -8,7 +8,7 @@ export const Refund = model("Refund", {
   amountPaise: Number,
   status: {
     type: String,
-    enum: ["Requested", "Provider pending", "Refunded", "Failed", "Not due"],
+    enum: ["Requested", "Provider pending", "Refunded", "Failed", "Not due", "Partner checkout refund"],
     default: "Requested",
   },
   externalId: String,
