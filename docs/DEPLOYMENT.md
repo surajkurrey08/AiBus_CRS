@@ -229,7 +229,22 @@ scripts; **this pipeline does not run them**. Before authorizing a release:
    changes, bounded operations and a restore drill. No destructive reset/drop.
 4. Decide whether the *previous* code can safely run against data written by this
    candidate. An image rollback cannot undo bookings, payments, schema or uploads.
-5. As the deploy user, record the reviewed full main commit:
+5. In **Deploy production (manual) → Run workflow**, select `main`, type
+   `DEPLOY`, enter a backup/restore evidence or review ticket reference (3–200
+   characters; letters, numbers, `.`, `_`, `:`, `/`, `-`), and confirm
+   `compatibility_reviewed` only after completing the checks above. Enable
+   `rollback_reviewed` only if the previous code can safely read candidate writes.
+   Keep the GitHub `production` environment required-reviewer protection enabled.
+   Its reviewer must check this run's exact SHA and supplied evidence before
+   approval. These inputs are human attestations, not automated backup verification.
+
+The protected job rechecks CI for the exact SHA and records `review.txt` in the
+release directory. Under the deployment lock, it atomically updates
+`approved-revision` to that candidate SHA. Manual VPS edits are no longer required
+for workflow deployments. No migration is run. Rollback authorization is recorded
+only when explicitly confirmed. Missing/invalid review inputs fail closed.
+
+For a separately reviewed manual VPS deployment, the existing procedure remains:
 
 ```bash
 read -r -p 'Approved 40-character main commit SHA: ' REVISION

@@ -31,6 +31,21 @@ if [[ -L $ROOT/current ]]; then
   load_release "$candidate"
 fi
 # No migrations are run. An operator must approve compatibility/backups per release.
+if [[ ${RELEASE_REVIEWED_REVISION:-} == "$REVISION" ]]; then
+  [[ ${RELEASE_REVIEW_REFERENCE:-} =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/-]{2,199}$ ]] || fail 'Invalid release review reference'
+  [[ ${RELEASE_ROLLBACK_REVIEWED:-} == true || ${RELEASE_ROLLBACK_REVIEWED:-} == false ]] || fail 'Invalid rollback review'
+  # Called only after the protected production job and exact CI recheck.
+  # Persist the attestation under the deployment lock; never infer backup success.
+  printf 'revision=%s\nreference=%s\nrollback=%s\nrecorded_at=%s\n' "$REVISION" "$RELEASE_REVIEW_REFERENCE" "$RELEASE_ROLLBACK_REVIEWED" "$(date -u +%FT%TZ)" > "$RELEASE/review.txt"
+  printf '%s\n' "$REVISION" > "$ROOT/shared/approved-revision.next"
+  mv -f "$ROOT/shared/approved-revision.next" "$ROOT/shared/approved-revision"
+  if [[ $RELEASE_ROLLBACK_REVIEWED == true ]]; then
+    printf '%s\n' "$REVISION" > "$ROOT/shared/rollback-safe-revision.next"
+    mv -f "$ROOT/shared/rollback-safe-revision.next" "$ROOT/shared/rollback-safe-revision"
+  elif [[ -f $ROOT/shared/rollback-safe-revision && $(cat "$ROOT/shared/rollback-safe-revision") == "$REVISION" ]]; then
+    printf 'not-approved\n' > "$ROOT/shared/rollback-safe-revision"
+  fi
+fi
 [[ -f $ROOT/shared/approved-revision && $(cat "$ROOT/shared/approved-revision") == "$REVISION" ]] || fail 'Backup/schema/rollback review must approve this exact revision'
 if compose up -d --wait --wait-timeout 180 >>"$log" 2>&1 && wait_health; then
   [[ -z $previous ]] || { ln -sfn "$previous" "$ROOT/previous.next"; mv -Tf "$ROOT/previous.next" "$ROOT/previous"; }

@@ -6,6 +6,20 @@ on:
         description: 'Type DEPLOY exactly. Deploys this run’s main commit only.'
         required: true
         type: string
+      review_reference:
+        description: 'Backup/restore evidence or review ticket reference (letters, digits, . _ : / - only).'
+        required: true
+        type: string
+      compatibility_reviewed:
+        description: 'I reviewed this commit: backup/restore evidence and database/schema compatibility. No migration is authorized.'
+        required: true
+        default: false
+        type: boolean
+      rollback_reviewed:
+        description: 'Previous release is compatible with data written by this commit; allow automatic rollback.'
+        required: true
+        default: false
+        type: boolean
 permissions:
   contents: read
 concurrency:
@@ -38,6 +52,11 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.14.0
+      - name: Validate requested release review
+        env:
+          RELEASE_REVIEW_REFERENCE: ${{ inputs.review_reference }}
+          RELEASE_COMPATIBILITY_REVIEWED: ${{ inputs.compatibility_reviewed }}
+        run: bash scripts/ci/validate-release-review.sh
       - id: gate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -111,6 +130,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CONFIRMATION: ${{ inputs.confirmation }}
         run: node scripts/ci/verify-ci.mjs
+      - name: Validate release review
+        env:
+          RELEASE_REVIEW_REFERENCE: ${{ inputs.review_reference }}
+          RELEASE_COMPATIBILITY_REVIEWED: ${{ inputs.compatibility_reviewed }}
+        run: bash scripts/ci/validate-release-review.sh
       - name: Transfer release and deploy exact tested digests
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
@@ -123,6 +147,9 @@ jobs:
           CAR_SANDBOX_IMAGE: ${{ needs.publish.outputs.car_sandbox }}
           GHCR_TOKEN: ${{ github.token }}
           GHCR_USER: ${{ github.actor }}
+          RELEASE_REVIEW_REFERENCE: ${{ inputs.review_reference }}
+          RELEASE_COMPATIBILITY_REVIEWED: ${{ inputs.compatibility_reviewed }}
+          RELEASE_ROLLBACK_REVIEWED: ${{ inputs.rollback_reviewed }}
         run: bash scripts/ci/ssh-deploy.sh
       - name: Report deployment result
         if: always()

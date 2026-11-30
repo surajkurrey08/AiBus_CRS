@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 if [[ ${1:-} != --inside ]]; then
-  for script in scripts/{deploy,rollback,release-common}.sh scripts/ci/{image-smoke,ssh-deploy,test-release-scripts}.sh; do bash -n "$script"; done
+  for script in scripts/{deploy,rollback,release-common}.sh scripts/ci/{image-smoke,ssh-deploy,test-release-scripts,validate-release-review}.sh; do bash -n "$script"; done
   # Dedicated disposable, network-disabled container. No Docker socket is mounted.
   docker run --rm --network none -v "$PWD:/src:ro" node:24.14.0-bookworm-slim@sha256:d8e448a56fc63242f70026718378bd4b00f8c82e78d20eefb199224a4d8e33d8 bash /src/scripts/ci/test-release-scripts.sh --inside
   exit
@@ -76,9 +76,12 @@ a=$(printf 'a%.0s' {1..40}); b=$(printf 'b%.0s' {1..40})
 make_release "$a"; make_release "$b"
 script="$root/releases/$a-1-1/scripts"
 if bash "$script/deploy.sh" invalid >/dev/null 2>&1; then echo 'Invalid release accepted'; exit 1; fi
+if bash "$script/deploy.sh" "$a-1-1" >/dev/null 2>&1; then echo 'Unreviewed release accepted'; exit 1; fi
+if RELEASE_REVIEWED_REVISION=$b RELEASE_REVIEW_REFERENCE=backup-42 RELEASE_ROLLBACK_REVIEWED=false bash "$script/deploy.sh" "$a-1-1" >/dev/null 2>&1; then echo 'Different revision review accepted'; exit 1; fi
 printf '%s\n' "$a" > "$root/shared/approved-revision"
 if FOREIGN_NAMESPACE=yes bash "$script/deploy.sh" "$a-1-1" >/dev/null 2>&1; then echo 'Foreign namespace accepted'; exit 1; fi
-bash "$script/deploy.sh" "$a-1-1"
+RELEASE_REVIEWED_REVISION=$a RELEASE_REVIEW_REFERENCE=backup-42 RELEASE_ROLLBACK_REVIEWED=false bash "$script/deploy.sh" "$a-1-1"
+grep -q 'reference=backup-42' "$root/releases/$a-1-1/review.txt"
 [[ $(realpath "$root/current") == "$root/releases/$a-1-1" ]]
 printf '%s\n' "$b" > "$root/shared/approved-revision"
 printf '%s\n' "$b" > "$root/shared/rollback-safe-revision"

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 umask 077
+source "$(dirname "$0")/validate-release-review.sh"
+[[ ${RELEASE_ROLLBACK_REVIEWED:-false} == true || ${RELEASE_ROLLBACK_REVIEWED:-false} == false ]] || exit 2
 [[ ${SSH_HOST:-} =~ ^[a-zA-Z0-9.-]+$ && ${SSH_USER:-} =~ ^[a-z_][a-z0-9_-]*$ && ${SSH_PORT:-} =~ ^[0-9]{1,5}$ ]] || { echo 'Invalid SSH configuration' >&2; exit 2; }
 prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
 [[ $GITHUB_SHA =~ ^[a-f0-9]{40}$ && $GITHUB_RUN_ID =~ ^[0-9]+$ && $GITHUB_RUN_ATTEMPT =~ ^[0-9]+$ ]]
@@ -23,11 +25,14 @@ scp "${options[@]}" -P "$SSH_PORT" "$tmp/release.tar.gz" "$SSH_USER@$SSH_HOST:/o
 # The token is never included in an argv, artifact, image, manifest or log.
 printf '%s' "$GHCR_TOKEN" | ssh "${options[@]}" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" "umask 077; mkdir -m 700 /opt/bookmybus-crs/incoming/auth-$release && docker --config /opt/bookmybus-crs/incoming/auth-$release login ghcr.io -u $GHCR_USER --password-stdin >/dev/null"
 unset GHCR_TOKEN
-ssh "${options[@]}" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" bash -s -- "$release" "$GITHUB_SHA" "$API_IMAGE" "$WEB_IMAGE" "$CAR_SANDBOX_IMAGE" <<'REMOTE'
+ssh "${options[@]}" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" bash -s -- "$release" "$GITHUB_SHA" "$API_IMAGE" "$WEB_IMAGE" "$CAR_SANDBOX_IMAGE" "$RELEASE_REVIEW_REFERENCE" "${RELEASE_ROLLBACK_REVIEWED:-false}" <<'REMOTE'
 set -Eeuo pipefail
 umask 077
 root=/opt/bookmybus-crs
 release=$1; revision=$2; api=$3; web=$4; car=$5
+export RELEASE_REVIEW_REFERENCE=$6
+export RELEASE_ROLLBACK_REVIEWED=$7
+export RELEASE_REVIEWED_REVISION=$revision
 [[ $release =~ ^[a-f0-9]{40}-[0-9]+-[0-9]+$ && $revision =~ ^[a-f0-9]{40}$ ]]
 export DOCKER_CONFIG="$root/incoming/auth-$release"
 trap 'rm -f -- "$DOCKER_CONFIG/config.json"; rmdir -- "$DOCKER_CONFIG"' EXIT

@@ -3,8 +3,33 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { selectRun, assertJobs } from './verify-ci.mjs';
 import { format } from 'prettier';
+import { spawnSync } from 'node:child_process';
 const sha = 'a'.repeat(40), repository = 'owner/repo';
 const success = { id: 10, head_sha: sha, head_branch: 'main', event: 'push', head_repository: { full_name: repository }, status: 'completed', conclusion: 'success' };
+
+test('release review requires explicit attestation and a safe evidence reference', () => {
+  const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
+  for (const [reviewed, reference, expected] of [
+    ['true', 'backup-2026-11-30/review-42', 0],
+    ['false', 'backup-42', 1], ['true', '', 1],
+    ['true', '$(whoami)', 1], ['true', 'review with spaces', 1],
+  ]) {
+    const result = spawnSync(bash, ['scripts/ci/validate-release-review.sh'], { env: { ...process.env,
+      RELEASE_COMPATIBILITY_REVIEWED: reviewed, RELEASE_REVIEW_REFERENCE: reference } });
+    assert.equal(result.status, expected, String(result.stderr));
+  }
+});
+
+test('protected workflow carries reviewed evidence and binds VPS approval to the candidate', () => {
+  const cd = readFileSync('.github/workflows/deploy-production.yml', 'utf8');
+  assert.match(cd, /inputs\.compatibility_reviewed/);
+  assert.match(cd, /inputs\.review_reference/);
+  const deploy = readFileSync('scripts/deploy.sh', 'utf8');
+  assert.ok(deploy.indexOf('flock -n') < deploy.indexOf('approved-revision.next'));
+  assert.match(deploy, /RELEASE_REVIEWED_REVISION:-\} == "\$REVISION"/);
+  assert.match(deploy, /RELEASE\/review\.txt/);
+  assert.match(deploy, /RELEASE_ROLLBACK_REVIEWED == true/);
+});
 test('CI authorization binds exact commit, branch, repository and event', () => {
   assert.equal(selectRun([success], sha, repository).id, 10);
   for (const change of [{ head_sha: 'b'.repeat(40) }, { head_branch: 'feature' }, { event: 'pull_request' }, { head_repository: { full_name: 'fork/repo' } }, { conclusion: 'failure' }, { status: 'in_progress' }]) {
