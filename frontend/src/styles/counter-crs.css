@@ -303,31 +303,34 @@
 }
 
 /* Distinct Booked Channel Colors & Badges */
-/* 1. Operator Counter Booking: Warm Amber/Orange */
+/* Operator bookings */
+.counter-crs .berth.booked.booked-operator,
 .counter-crs .car-seat.booked.booked-operator,
 .counter-crs .counter-legend .booked-operator {
-  background: #ffedd5 !important;
-  border-color: #ea580c !important;
-  color: #9a3412 !important;
-}
-.counter-crs .car-seat.booked.booked-operator .car-seat-pill {
-  background: #ea580c !important;
-  color: #ffffff !important;
+  background: #fca5a5 !important;
+  border-color: #b91c1c !important;
+  color: #7f1d1d !important;
 }
 
-/* 2. Travel Agent Booking: Purple/Violet */
+/* Agent bookings */
+.counter-crs .berth.booked.booked-agent,
 .counter-crs .car-seat.booked.booked-agent,
 .counter-crs .counter-legend .booked-agent {
-  background: #f3e8ff !important;
-  border-color: #9333ea !important;
-  color: #6b21a8 !important;
+  background: #fde047 !important;
+  border-color: #a16207 !important;
+  color: #713f12 !important;
 }
-.counter-crs .car-seat.booked.booked-agent .car-seat-pill {
-  background: #9333ea !important;
-  color: #ffffff !important;
+.counter-crs :is(.car-seat, .berth).booked.booked-owner,
+.counter-crs .counter-legend .booked-owner {
+  background: #86efac !important;
+  border-color: #15803d !important;
+  color: #14532d !important;
+}
+.counter-crs :is(.car-seat, .berth).booked:is(.booked-owner, .booked-agent, .booked-operator) :is(strong, small, .car-seat-pill) {
+  color: inherit !important;
 }
 
-/* 3. API / Customer App Booking: Sky Blue / Cyan */
+/* API and customer app bookings */
 .counter-crs .car-seat.booked.booked-api,
 .counter-crs .counter-legend .booked-api {
   background: #e0f2fe !important;

@@ -167,6 +167,7 @@ export function Page({ page, user }: { page: string; user: Identity }) {
         request={api}
         title="Sandbox bookings"
         path="/partner/bookings"
+        live
         dates={false}
         exportable={false}
         columns={[

@@ -1,0 +1,80 @@
+.booking-records {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  background: #fff;
+  border: 1px solid #eadada;
+  border-radius: 10px;
+}
+.booking-records form,
+.booking-record-summary,
+.booking-record-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.booking-records small {
+  display: block;
+  color: #594a48;
+}
+.booking-records label {
+  display: grid;
+  gap: 4px;
+}
+.booking-records input {
+  min-height: 40px;
+  padding: 6px;
+  border: 1px solid #ddceca;
+  border-radius: 6px;
+  background: #fff;
+  color: inherit;
+}
+.booking-record-summary {
+  background: #fdf5f5;
+  border-radius: 6px;
+  padding: 10px;
+}
+.booking-record-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.booking-records table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 620px;
+  text-align: left;
+}
+.booking-records th,
+.booking-records td {
+  padding: 8px;
+  vertical-align: top;
+  border-bottom: 1px solid #eadada;
+}
+.booking-records th {
+  background: #fdf5f5;
+}
+.booking-records p {
+  margin: 0;
+}
+.agent-record-directory {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.agent-record-directory .btn {
+  display: flex;
+  width: 100%;
+  min-height: 54px;
+  justify-content: space-between;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.agent-record-directory svg {
+  flex-shrink: 0;
+}

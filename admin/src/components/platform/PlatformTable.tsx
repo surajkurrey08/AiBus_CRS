@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, downloadPlatformCsv } from "../../api/client";
 import { Panel } from "../ui/Panel";
+import { backgroundRefresh } from "../../../../frontend/src/utils/background-refresh";
 export function valueLabel(value: any, field: string) {
   return field.endsWith("Paise") && typeof value === "number"
     ? new Intl.NumberFormat("en-IN", {
@@ -30,6 +31,7 @@ export function PlatformTable({
   requirePeriodAndOperator = false,
   request = api,
   onRefresh,
+  live = false,
 }: {
   title: string;
   path: string;
@@ -45,6 +47,7 @@ export function PlatformTable({
   requirePeriodAndOperator?: boolean;
   request?: typeof api;
   onRefresh?: () => void;
+  live?: boolean;
 }) {
   const searchInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(""),
@@ -98,21 +101,24 @@ export function PlatformTable({
     setLoading(true);
     setError("");
     setRows([]);
-    void request(`${path}?${query}`, { signal: abort.signal })
+    const load = () => request(`${path}?${query}`, { signal: abort.signal })
       .then((r) => {
         if (!abort.signal.aborted) {
           setRows(r.data);
           setTotal(r.meta?.total || 0);
+          setError("");
         }
-      })
+      });
+    void load()
       .catch((e) => {
         if (!abort.signal.aborted) setError(e.message);
       })
       .finally(() => {
         if (!abort.signal.aborted) setLoading(false);
       });
+    if (live) backgroundRefresh(abort.signal, load);
     return () => abort.abort();
-  }, [path, query, retry, revision]);
+  }, [path, query, retry, revision, live, request, requirePeriodAndOperator]);
   const filter = (save: (value: string) => void, value: string) => {
     save(value);
     setPage(1);

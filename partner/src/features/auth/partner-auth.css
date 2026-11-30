@@ -1,0 +1,276 @@
+/* Unified CRS Partner Login UI matching Owner Login styling */
+.crs-signin {
+  --signin-red: #a41015;
+  --signin-red-dark: #850e10;
+  --signin-diagonal: 154.4deg;
+  --signin-split: 48.3%;
+  --signin-art-size: max(100%, 200dvh) max(50vw, 100dvh);
+  position: relative;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: 28px clamp(20px, 4vw, 64px);
+  background:
+    url("/owner-signin-backdrop.jpg") center / var(--signin-art-size) no-repeat fixed,
+    linear-gradient(var(--signin-diagonal), #f7f7f7 var(--signin-split), #900e12 var(--signin-split))
+      center / var(--signin-art-size) no-repeat fixed;
+}
+.crs-signin-logo {
+  position: absolute;
+  top: 0;
+  left: clamp(16px, 1.6vw, 32px);
+  width: clamp(126px, 13vw, 188px);
+  height: auto;
+  display: block;
+}
+.crs-signin-card {
+  width: min(100%, 440px);
+  min-width: 0;
+  min-height: 440px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(32px, 4.6vw, 44px) clamp(26px, 3.8vw, 36px);
+  border: 1px solid #ebdfdc;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow:
+    0 22px 54px #2500003d,
+    0 6px 16px #2500001f;
+}
+.crs-signin-card--wide {
+  width: min(100%, 760px);
+  min-height: 0;
+  border-top: 4px solid var(--signin-red);
+}
+.crs-signin-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+.crs-brand-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: #fbeceb;
+  color: var(--signin-red);
+}
+.crs-signin-title-wrap {
+  display: grid;
+  gap: 2px;
+}
+.crs-signin-subtitle {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  --signin-light-ink: #69534e;
+  color: var(--signin-light-ink);
+}
+.crs-signin h1 {
+  --signin-light-ink: var(--signin-red-dark);
+  margin: 0;
+  line-height: 1.15;
+  font-size: 29px;
+  letter-spacing: -0.03em;
+  color: var(--signin-light-ink);
+}
+.crs-signin-card--wide .crs-signin-subtitle {
+  color: #69534e;
+}
+.crs-signin-card--wide h1 {
+  color: var(--signin-red-dark);
+}
+.crs-signin form {
+  display: grid;
+  gap: 16px;
+}
+.crs-signin-field {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  min-height: 58px;
+  padding: 6px 14px;
+  border: 1px solid #ddceca;
+  border-radius: 10px;
+  background: #fdfafa;
+  color: var(--signin-red);
+}
+.crs-signin-field:focus-within {
+  border-color: var(--signin-red);
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--signin-red);
+}
+.crs-signin-field > svg {
+  flex-shrink: 0;
+}
+.crs-signin-field-content {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+.crs-signin-field-content > label {
+  color: #172624;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: text;
+}
+.crs-signin-field-content:focus-within > label {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.crs-signin-field input {
+  min-width: 0;
+  width: 100%;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #172624;
+  font:
+    16px system-ui,
+    sans-serif;
+}
+.crs-signin-field input::placeholder {
+  color: #786b67;
+}
+.crs-signin-field input:focus {
+  min-height: 40px;
+}
+.crs-signin-field input:focus::placeholder {
+  color: transparent;
+}
+.crs-password-toggle {
+  display: grid;
+  flex: 0 0 44px;
+  min-height: 44px;
+  place-items: center;
+  margin-right: -8px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--signin-red);
+  cursor: pointer;
+}
+.crs-password-toggle:hover {
+  background: #fbeceb;
+}
+.crs-signin .btn.primary {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  border-color: var(--signin-red);
+  border-radius: 10px;
+  background: var(--signin-red);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 650;
+}
+.crs-signin .btn.primary:hover:not(:disabled) {
+  background: var(--signin-red-dark);
+  border-color: var(--signin-red-dark);
+}
+.partner-auth-feedback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.partner-auth-feedback.is-error {
+  background: #fdf2f2;
+  border: 1px solid #f4c7c7;
+  color: var(--signin-red-dark);
+}
+.partner-auth-feedback.is-success {
+  background: #effcf3;
+  border: 1px solid #bce8c9;
+  color: #166534;
+}
+.partner-auth-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #ead8d5;
+  font-size: 13px;
+  color: #5c5350;
+}
+.partner-auth-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.partner-auth-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--signin-red);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.partner-auth-link:hover:not(:disabled) {
+  color: var(--signin-red-dark);
+  text-decoration: underline;
+}
+@supports (background-clip: text) {
+  @media (forced-colors: none) {
+    .crs-signin-card:not(.crs-signin-card--wide) {
+      background: linear-gradient(
+          var(--signin-diagonal),
+          var(--signin-red) var(--signin-split),
+          #fff var(--signin-split)
+        )
+        center / var(--signin-art-size) no-repeat fixed;
+    }
+    .crs-signin-card:not(.crs-signin-card--wide)
+      :is(h1, .crs-signin-subtitle) {
+      background: linear-gradient(
+          var(--signin-diagonal),
+          #fff var(--signin-split),
+          var(--signin-light-ink, #172624) var(--signin-split)
+        )
+        center / var(--signin-art-size) no-repeat fixed;
+      background-clip: text;
+      color: transparent;
+    }
+  }
+}
+@media (max-width: 700px) {
+  .crs-signin {
+    grid-template-rows: auto minmax(auto, 1fr);
+    gap: 8px;
+    padding: 6px 16px 20px;
+  }
+  .crs-signin-logo {
+    position: static;
+    width: 132px;
+  }
+}
+@media (max-width: 700px) and (max-height: 600px) {
+  .crs-signin-card {
+    min-height: 0;
+    padding: 16px;
+  }
+}

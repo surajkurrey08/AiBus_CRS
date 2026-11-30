@@ -338,6 +338,7 @@ export function BookingCounter({
     } catch (e) {
       if (!controller.signal.aborted) setSearchError((e as Error).message);
     } finally {
+      if (searchRequest.current === controller) searchRequest.current = null;
       if (!controller.signal.aborted) setSearching(false);
     }
   }
@@ -491,13 +492,18 @@ export function BookingCounter({
 
   useEffect(() => {
     void loadInventory();
-    if (!trip) return;
+    if (!committed.from || !committed.to || !committed.journeyDate) return;
+    const refreshDepartures = () => {
+      if (!searchRequest.current) void search(committed, searchPage);
+    };
+    document.addEventListener("booking.data.changed", refreshDepartures);
     const interval = setInterval(() => {
       void loadInventory();
-      void search(committed, searchPage);
+      refreshDepartures();
     }, 15000);
     return () => {
       clearInterval(interval);
+      document.removeEventListener("booking.data.changed", refreshDepartures);
       inventoryRequest.current?.abort();
     };
   }, [

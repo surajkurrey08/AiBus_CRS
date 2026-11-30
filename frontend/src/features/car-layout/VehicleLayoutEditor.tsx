@@ -173,7 +173,7 @@ export function VehicleLayoutEditor() {
         </div>}
       </>}
       </div>
-        {seats.length > 0 && <section className="vehicle-layout-preview-pane" aria-label="Layout preview panel">
+        {seats.length > 0 ? <section className="vehicle-layout-preview-pane" aria-label="Layout preview panel">
         {vehicleType === "Mini Bus" ? <div className="mini-bus-designer-preview">
           <MiniBusCabin columns={previewColumns}>
             {seats.map((seat) => <span key={seat.number} className={`mini-bus-preview-seat${seat.number === "D" ? " driver-position" : ""}`}
@@ -192,6 +192,9 @@ export function VehicleLayoutEditor() {
           ))}
           </div>
         </div>}
+        </section> : <section className="vehicle-layout-preview-pane vehicle-layout-preview-empty" aria-label="Layout preview panel">
+          <strong>Layout preview</strong>
+          <span>{canWrite ? "Generate a layout or select a vehicle with saved seats." : "Select a vehicle with a saved seat layout."}</span>
         </section>}
         {seats.length > 0 && <div className="vehicle-layout-seats">
           {seats.map((seat, index) => <div key={seat.number}>

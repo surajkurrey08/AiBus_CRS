@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -15,6 +16,16 @@ import {
   WorkspaceProvider,
   useWorkspace,
 } from "../context/WorkspaceContext.tsx";
+function openWorkspaceLink(link: HTMLElement, href: string) {
+  const url = new URL(link.getAttribute("href")!, window.location.href);
+  expect(url.hash).toBe(href);
+  expect(url.searchParams.get("view")).toBe("standalone");
+  expect(link.getAttribute("target")).toBe("_blank");
+  act(() => {
+    window.history.replaceState(null, "", href);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+}
 function RefreshProbe() {
   const ws = useWorkspace();
   return (
@@ -52,6 +63,7 @@ const reply = (data: unknown, status = 200) =>
     { status, headers: { "content-type": "application/json" } },
   );
 beforeEach(() => {
+    window.history.replaceState(null, "", "/");
   Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
     configurable: true,
     value: function () {
@@ -124,7 +136,7 @@ describe("live API workspace", () => {
     await user.type(await screen.findByLabelText("Email"), identity.email);
     await user.type(screen.getByLabelText("Password"), "private-test-password");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await user.click(await screen.findByRole("button", { name: "Owners" }));
+    openWorkspaceLink(await screen.findByRole("link", { name: "Owners" }), "#owners");
     expect(await screen.findByRole("link", { name: "Owner sign-in" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Create owner" }));
     await user.type(screen.getByLabelText("Owner name"), owner.name);
@@ -191,17 +203,17 @@ describe("live API workspace", () => {
         "Reports",
         "Settings",
       ])
-        expect(within(navigation).queryByRole("button", { name })).toBeNull();
+        expect(within(navigation).queryByRole("link", { name })).toBeNull();
       expect(
-        within(navigation).getByRole("button", { name: "Booking Counter" }),
+        within(navigation).getByRole("link", { name: "Booking Counter" }),
       ).toBeTruthy();
       expect(
-        within(navigation).getByRole("button", { name: "Passenger Manifest" }),
+        within(navigation).getByRole("link", { name: "Passenger Manifest" }),
       ).toBeTruthy();
       expect(
         within(navigation)
-          .getAllByRole("button")
-          .map((button) => button.getAttribute("aria-label")),
+          .getAllByRole("link")
+          .map((link) => link.getAttribute("aria-label")),
       ).toEqual(["Bookings", "Booking Counter", "Passenger Manifest"]);
       expect(
         screen.getByRole("heading", { name: "Booking history" }),
@@ -254,7 +266,11 @@ describe("live API workspace", () => {
     const nav = screen.getByRole("navigation", {
       name: "Workspace navigation",
     });
-    const tripMasterBtn = within(nav).getByRole("button", {
+    expect(within(nav).queryByRole("link", { name: "Trip Master" })).toBeNull();
+    openWorkspaceLink(within(nav).getByRole("link", { name: "Master" }), "#master");
+    const hub = screen.getByRole("region", { name: "Master modules" });
+    expect(within(hub).getByRole("button", { name: "Route Master" })).toBeTruthy();
+    const tripMasterBtn = within(hub).getByRole("button", {
       name: "Trip Master",
     });
     await user.click(tripMasterBtn);
@@ -348,7 +364,8 @@ describe("live API workspace", () => {
     const nav = screen.getByRole("navigation", {
       name: "Workspace navigation",
     });
-    await user.click(within(nav).getByRole("button", { name: "Vehicle Master" }));
+    openWorkspaceLink(within(nav).getByRole("link", { name: "Master" }), "#master");
+    await user.click(screen.getByRole("button", { name: "Vehicle Master" }));
     expect(screen.queryByRole("button", { name: "Add Vehicle" })).toBeNull();
     expect(authState().accessToken).toBe("test-memory-token");
     expect(localStorage.length).toBe(0);

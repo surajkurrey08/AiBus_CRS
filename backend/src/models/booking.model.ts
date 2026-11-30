@@ -14,6 +14,7 @@ export const Booking = model(
     tripId: { type: objectId, required: true },
     userId: { type: objectId, required: true },
     createdByUserId: objectId,
+    bookedByVehicleOwner: Boolean,
     agentId: objectId,
     holdId: { type: String, required: true },
     reference: { type: String, required: true, unique: true },

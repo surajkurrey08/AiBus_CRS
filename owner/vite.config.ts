@@ -6,6 +6,9 @@ export default defineConfig({
   server: {
     port: 5177,
     strictPort: true,
-    proxy: { "/api": process.env.VITE_API_TARGET || "http://127.0.0.1:4000" },
+    proxy: {
+      "/api": process.env.VITE_API_TARGET || "http://127.0.0.1:4000",
+      "/socket.io": { target: process.env.VITE_API_TARGET || "http://127.0.0.1:4000", ws: true },
+    },
   },
 });

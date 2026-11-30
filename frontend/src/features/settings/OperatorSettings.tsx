@@ -25,9 +25,8 @@ export function LiveSettings() {
       <div className="tabs">
         {[
           "Company profile",
-          ...(ws.user.permissions.includes("staff:write") ||
-          ws.user.permissions.includes("agents:read")
-            ? ["Agents & Staff"]
+          ...(ws.user.permissions.includes("staff:write")
+            ? ["Internal Staff"]
             : []),
           "Notifications",
           "Integrations",
@@ -87,7 +86,7 @@ export function LiveSettings() {
             )}
           </form>
         </Panel>
-      ) : tab === "Agents & Staff" || tab === "Staff & access" ? (
+      ) : tab === "Internal Staff" ? (
         <LiveStaff />
       ) : tab === "Notifications" ? (
         <Panel title="Notification preferences">

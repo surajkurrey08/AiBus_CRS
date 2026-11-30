@@ -525,6 +525,7 @@ export async function createBooking(
             paymentStatus: "Pending",
             source: auth.agentId ? "agent" : channel,
             createdByUserId: auth.userId,
+            bookedByVehicleOwner: auth.role === "vehicle_owner" || undefined,
             ...(auth.agentId ? { agentId: auth.agentId } : {}),
             ...commission,
             ...(commission.salesPartnerId &&

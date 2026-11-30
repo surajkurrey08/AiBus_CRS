@@ -18,7 +18,7 @@ export interface InventorySeat {
   isDriver?: boolean;
   isBookable?: boolean;
   label?: string;
-  bookedByChannel?: "operator" | "agent" | "customer" | "external";
+  bookedByChannel?: "operator" | "agent" | "owner" | "customer" | "external";
   bookedByName?: string;
   bookedPnr?: string;
   bookedPassengerName?: string;
@@ -159,7 +159,7 @@ export function SeatMap({
     const isWindow = seat.number.endsWith("L") || seat.number.endsWith("R") || seat.category === "window";
     const bookedChannelClass =
       seat.state === "booked"
-        ? seat.bookedByChannel === "operator"
+        ? seat.bookedByChannel === "owner" ? "booked-owner" : seat.bookedByChannel === "operator"
           ? "booked-operator"
           : seat.bookedByChannel === "agent"
             ? "booked-agent"
@@ -170,7 +170,7 @@ export function SeatMap({
 
     const badgeText =
       seat.state === "booked"
-        ? seat.bookedByChannel === "operator"
+        ? seat.bookedByChannel === "owner" ? "Owner" : seat.bookedByChannel === "operator"
           ? "Counter"
           : seat.bookedByChannel === "agent"
             ? "Agent"
@@ -212,15 +212,13 @@ export function SeatMap({
           <strong className="car-seat-code">{seat.number}</strong>
           {badgeText && <span className="car-seat-pill">{badgeText}</span>}
         </div>
-        {seat.state !== "available" && (
+        {seat.state !== "available" && seat.state !== "booked" && (
           <span aria-hidden="true" className="counter-seat-state-mark">
             {seat.state === "quota"
               ? "Q"
               : seat.state === "blocked"
                 ? "×"
-                : seat.state === "booked"
-                  ? "B"
-                  : "H"}
+                : "H"}
           </span>
         )}
         <small className="car-seat-price">{money(seat.farePaise / 100)}</small>
@@ -236,7 +234,7 @@ export function SeatMap({
     const state = isSelected ? "selected" : seat.state;
     const bookedChannelClass =
       seat.state === "booked"
-        ? seat.bookedByChannel === "operator"
+        ? seat.bookedByChannel === "owner" ? "booked-owner" : seat.bookedByChannel === "operator"
           ? "booked-operator"
           : seat.bookedByChannel === "agent"
             ? "booked-agent"
@@ -369,20 +367,26 @@ export function SeatMap({
             <span><i className="selected" /> Selected</span>
             <span><i className="booked booked-operator" /> Booked (Operator)</span>
             <span><i className="booked booked-agent" /> Booked (Agent)</span>
+            <span><i className="booked booked-owner" /> Booked (Owner)</span>
             <span><i className="booked booked-api" /> Booked (API / App)</span>
             <span><i className="held" /> Held</span>
             <span><i className="blocked" /> Blocked</span>
             <span><i className="driver" /> Driver (Cockpit)</span>
           </>
         ) : (
-          ["available", "selected", "booked", "held", "blocked", "quota"].map(
+          <>
+          {["available", "selected", "booked", "held", "blocked", "quota"].map(
             (state) => (
               <span key={state}>
                 <i className={state} />
                 {state.replace(/^./, (s) => s.toUpperCase())}
               </span>
             ),
-          )
+          )}
+          <span><i className="booked booked-operator" /> Booked (Operator)</span>
+          <span><i className="booked booked-agent" /> Booked (Agent)</span>
+          <span><i className="booked booked-owner" /> Booked (Owner)</span>
+          </>
         )}
       </div>
 

@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { z } from "zod";
 import * as M from "../models/index.js";
 import { hashPassword } from "../services/auth.service.js";
+import { bookingRecords } from "../services/booking-records.service.js";
 import {
   agentDetails,
   agentPerformance,
@@ -55,6 +56,18 @@ export function agentManagementRouter() {
         total,
         pages: Math.max(1, Math.ceil(total / p.limit)),
       });
+    }),
+  );
+  router.get(
+    "/:id/records",
+    permit("finance:read"),
+    asyncRoute(async (req, res) => {
+      if (req.auth.role !== "operator_admin")
+        fail(403, "FORBIDDEN", "Operator admin access required");
+      const { operatorId } = tenant(req);
+      const agency = await ownedAgent(operatorId, id.parse(req.params.id));
+      res.setHeader("Cache-Control", "no-store");
+      ok(res, await bookingRecords(operatorId, req.query, { agentId: String(agency._id) }, true));
     }),
   );
   router.get(

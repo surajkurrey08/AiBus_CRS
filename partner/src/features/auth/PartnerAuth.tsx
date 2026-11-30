@@ -2,16 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
-  BusFront,
   CheckCircle2,
   Code2,
   Eye,
   EyeOff,
+  LockKeyhole,
+  Mail,
   ShieldCheck,
 } from "lucide-react";
 import { login, post } from "../../api/client";
-import { Panel } from "../../../../admin/src/components/ui/Panel";
 import { Overlay } from "../../../../admin/src/components/ui/Overlay";
+import "./partner-auth.css";
 
 const registrationFields = [
   ["name", "Company name", "text", "Your travel company"],
@@ -35,7 +36,7 @@ const registrationFields = [
     "intendedUsage",
     "Intended API usage",
     "text",
-    "Tell us how you plan to use AIBUS APIs",
+    "Tell us how you plan to use CRS APIs",
   ],
   [
     "password",
@@ -93,135 +94,134 @@ export function Auth() {
     if (registering && dirty.current) setNextMode(value);
     else changeMode(value);
   };
-  const renderField = ([name, label, type, placeholder]: string[]) => (
-    <label
-      className={`portal-field ${name === "password" && registering ? "auth-field-wide" : ""}`}
-      key={name}
-    >
-      <span>{label}</span>
-      <span
-        className={
-          type === "password" ? "auth-password-control" : "auth-input-control"
-        }
-      >
-        <input
-          name={name}
-          aria-label={label}
-          type={type === "password" && visible ? "text" : type}
-          placeholder={placeholder}
-          aria-invalid={invalid === name}
-          aria-describedby={
-            invalid === name
-              ? "partner-auth-error"
-              : name === "password" && registering
-                ? "partner-password-hint"
-                : undefined
-          }
-          autoComplete={
-            type === "password"
-              ? mode === "login" && !reset
-                ? "current-password"
-                : "new-password"
-              : type === "email"
-                ? "email"
-                : name === "contactPerson"
-                  ? "name"
-                  : name === "phone"
-                    ? "tel"
-                    : name === "name"
-                      ? "organization"
-                      : "off"
-          }
-          disabled={busy}
-        />
-        {type === "password" && (
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={visible ? "Hide password" : "Show password"}
-            aria-pressed={visible}
-            disabled={busy}
-            onClick={() => setVisible((v) => !v)}
-          >
-            {visible ? <EyeOff size={18} /> : <Eye size={18} />}
-          </button>
-        )}
-      </span>
-      {name === "password" && registering && (
-        <small id="partner-password-hint">
-          Use 8?128 characters with at least 1 uppercase letter, 4 lowercase letters and 1 special character. This is your portal password, not an API
-          key.
-        </small>
-      )}
-    </label>
-  );
-  return (
-    <main
-      className={`portal-auth ${registering ? "portal-auth-register" : ""}`}
-    >
-      <header className="auth-page-header">
-        <div className="auth-wordmark">
-          <BusFront size={24} />
-          <span>
-            ai<strong>bus</strong>
-          </span>
-          <span className="auth-wordmark-divider" />
-          <small>Partner platform</small>
-        </div>
-        <span className="auth-sandbox-label">
-          <Code2 size={14} />
-          Sandbox access
-        </span>
-      </header>
-      <div className="auth-layout">
-        <aside className="auth-context">
-          <span className="auth-eyebrow">AIBUS FOR DEVELOPERS</span>
-          <h2>Your next booking integration starts here.</h2>
-          <p>
-            Connect your travel platform to authorized bus inventory, booking
-            APIs and signed notifications.
-          </p>
-          <ol className="auth-journey">
-            <li>
-              <span>1</span>
-              <div>
-                <strong>Register your company</strong>
-                <p>Share your business and integration details.</p>
-              </div>
-            </li>
-            <li>
-              <span>2</span>
-              <div>
-                <strong>Get reviewed by AIBUS</strong>
-                <p>Our team reviews your application and access.</p>
-              </div>
-            </li>
-            <li>
-              <span>3</span>
-              <div>
-                <strong>Build in the sandbox</strong>
-                <p>Read the API docs and test approved inventory.</p>
-              </div>
-            </li>
-          </ol>
-          <div className="auth-trust-note">
-            <ShieldCheck size={20} />
-            <p>
-              Inventory access and API scopes are granted separately after
-              approval.
-            </p>
+  const renderField = ([name, label, type, placeholder]: string[]) => {
+    const autoComplete =
+      type === "password"
+        ? mode === "login" && !reset
+          ? "current-password"
+          : "new-password"
+        : type === "email"
+          ? "email"
+          : name === "contactPerson"
+            ? "name"
+            : name === "phone"
+              ? "tel"
+              : name === "name"
+                ? "organization"
+                : "off";
+
+    if (!registering) {
+      const inputId = `partner-${name}`;
+      return (
+        <div className="crs-signin-field" key={name}>
+          {type === "password" ? (
+            <LockKeyhole size={18} aria-hidden="true" />
+          ) : (
+            <Mail size={18} aria-hidden="true" />
+          )}
+          <div className="crs-signin-field-content">
+            <label htmlFor={inputId}>{label}</label>
+            <input
+              id={inputId}
+              name={name}
+              aria-label={label}
+              type={type === "password" && visible ? "text" : type}
+              placeholder={placeholder}
+              aria-invalid={invalid === name}
+              aria-describedby={invalid === name ? "partner-auth-error" : undefined}
+              autoComplete={autoComplete}
+              disabled={busy}
+            />
           </div>
-        </aside>
-        <Panel className="auth-form-panel">
-          <div className="auth-form-heading">
-            <span className="auth-eyebrow">
+          {type === "password" && (
+            <button
+              type="button"
+              className="crs-password-toggle"
+              aria-label={visible ? "Hide password" : "Show password"}
+              aria-pressed={visible}
+              disabled={busy}
+              onClick={() => setVisible((v) => !v)}
+            >
+              {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <label
+        className={`portal-field ${name === "password" ? "auth-field-wide" : ""}`}
+        key={name}
+      >
+        <span>{label}</span>
+        <span
+          className={
+            type === "password" ? "auth-password-control" : "auth-input-control"
+          }
+        >
+          <input
+            name={name}
+            aria-label={label}
+            type={type === "password" && visible ? "text" : type}
+            placeholder={placeholder}
+            aria-invalid={invalid === name}
+            aria-describedby={
+              invalid === name
+                ? "partner-auth-error"
+                : name === "password"
+                  ? "partner-password-hint"
+                  : undefined
+            }
+            autoComplete={autoComplete}
+            disabled={busy}
+          />
+          {type === "password" && (
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={visible ? "Hide password" : "Show password"}
+              aria-pressed={visible}
+              disabled={busy}
+              onClick={() => setVisible((v) => !v)}
+            >
+              {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          )}
+        </span>
+        {name === "password" && (
+          <small id="partner-password-hint">
+            Use 8?128 characters with at least 1 uppercase letter, 4 lowercase letters and 1 special character. This is your portal password, not an API
+            key.
+          </small>
+        )}
+      </label>
+    );
+  };
+  return (
+    <main className="crs-signin">
+      <img
+        className="crs-signin-logo"
+        src="/CRS.png"
+        alt="CRS — Central Reservation System"
+      />
+      <section
+        className={`crs-signin-card ${registering ? "crs-signin-card--wide" : ""}`}
+        aria-labelledby="partner-signin-title"
+      >
+        <div className="crs-signin-brand">
+          <span className="crs-brand-icon">
+            <Code2 size={22} aria-hidden="true" />
+          </span>
+          <div className="crs-signin-title-wrap">
+            <span className="crs-signin-subtitle">
               {registering
-                ? "COMPANY APPLICATION"
+                ? "Company Application"
                 : reset || mode === "reset"
-                  ? "ACCOUNT RECOVERY"
-                  : "PARTNER WORKSPACE"}
+                  ? "Account Recovery"
+                  : "Partner Login"}
             </span>
-            <h1>
+            <h1 id="partner-signin-title">
               {reset
                 ? "Reset your password"
                 : registering
@@ -230,34 +230,26 @@ export function Auth() {
                     ? "Recover access"
                     : "Welcome back"}
             </h1>
-            <p>
-              {registering
-                ? "Tell us about your business. You can sign in after your application is approved."
-                : reset
-                  ? "Choose a new password to secure your account."
-                  : mode === "reset"
-                    ? "Enter your registered business email to request a reset link."
-                    : "Sign in to manage your API access and sandbox integration."}
-            </p>
           </div>
-          {message && (
-            <div className="auth-feedback auth-feedback-success" role="status">
-              <CheckCircle2 size={18} />
-              <span>{message}</span>
-            </div>
-          )}
-          {error && (
-            <div
-              className="auth-feedback auth-feedback-error"
-              id="partner-auth-error"
-              role="alert"
-              ref={errorSummary}
-              tabIndex={-1}
-            >
-              <ShieldCheck size={18} />
-              <span>{error}</span>
-            </div>
-          )}
+        </div>
+        {message && (
+          <div className="partner-auth-feedback is-success" role="status">
+            <CheckCircle2 size={18} />
+            <span>{message}</span>
+          </div>
+        )}
+        {error && (
+          <div
+            className="partner-auth-feedback is-error"
+            id="partner-auth-error"
+            role="alert"
+            ref={errorSummary}
+            tabIndex={-1}
+          >
+            <ShieldCheck size={18} />
+            <span>{error}</span>
+          </div>
+        )}
           {draft ? (
             <div className="auth-draft">
               <h3>Your application draft is saved</h3>
@@ -278,7 +270,7 @@ export function Auth() {
                     setDraft(undefined);
                     changeMode("login");
                     setMessage(
-                      "Application submitted. AIBUS will review your company.",
+                      "Application submitted. CRS will review your company.",
                     );
                   } catch (e) {
                     setError((e as Error).message);
@@ -408,7 +400,7 @@ export function Auth() {
                   </fieldset>
                 </>
               ) : (
-                <div className="auth-login-fields">
+                <div className="auth-login-fields" style={{ display: "grid", gap: "16px" }}>
                   {fields.map(renderField)}
                 </div>
               )}
@@ -423,7 +415,7 @@ export function Auth() {
                         : mode === "reset"
                           ? "Send reset link"
                           : "Sign in"}
-                  <ArrowRight size={16} />
+                  <ArrowRight size={16} aria-hidden="true" />
                 </button>
                 {registering && (
                   <p>
@@ -435,31 +427,33 @@ export function Auth() {
             </form>
           )}
           {!reset && !draft && (
-            <div className="auth-form-footer">
+            <div className="partner-auth-footer">
               {mode === "login" ? (
                 <>
-                  <span>New to AIBUS APIs?</span>
-                  <button
-                    type="button"
-                    className="text-btn"
-                    disabled={busy}
-                    onClick={() => navigate("register")}
-                  >
-                    Register company
-                  </button>
-                  <button
-                    type="button"
-                    className="text-btn auth-recovery-link"
-                    disabled={busy}
-                    onClick={() => navigate("reset")}
-                  >
-                    Forgot password?
-                  </button>
+                  <span>New to CRS APIs?</span>
+                  <div className="partner-auth-actions">
+                    <button
+                      type="button"
+                      className="partner-auth-link"
+                      disabled={busy}
+                      onClick={() => navigate("register")}
+                    >
+                      Register company
+                    </button>
+                    <button
+                      type="button"
+                      className="partner-auth-link"
+                      disabled={busy}
+                      onClick={() => navigate("reset")}
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
                 </>
               ) : (
                 <button
                   type="button"
-                  className="text-btn"
+                  className="partner-auth-link"
                   disabled={busy}
                   onClick={() => navigate("login")}
                 >
@@ -469,12 +463,7 @@ export function Auth() {
               )}
             </div>
           )}
-        </Panel>
-      </div>
-      <footer className="auth-page-footer">
-        AIBUS Partner Platform{" "}
-        <span>Approved access. Controlled inventory. Sandbox first.</span>
-      </footer>
+      </section>
       {nextMode && (
         <Overlay
           title="Discard company application?"

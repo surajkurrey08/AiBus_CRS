@@ -2,6 +2,7 @@ import { Router, type Request } from "express";
 import { z } from "zod";
 import type { Config } from "../config/env.js";
 import * as M from "../models/index.js";
+import { bookingRecords } from "../services/booking-records.service.js";
 import {
   asyncRoute,
   dateOnly,
@@ -500,6 +501,11 @@ export function agentRouter(config: Config) {
       });
     }),
   );
+  router.get("/booking-records", asyncRoute(async (req, res) => {
+    const agency = await authorizeAgent(req.auth, "bookings");
+    ok(res, await bookingRecords(req.auth.operatorId!, req.query, { agentId: req.auth.agentId! },
+      agency.permissions.includes("commissions")));
+  }));
   router.get(
     "/commissions",
     requireCapability("commissions"),

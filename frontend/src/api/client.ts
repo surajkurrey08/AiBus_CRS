@@ -28,8 +28,8 @@ function session(value: { accessToken: string; user: Identity }) {
   listeners.forEach((fn) => fn());
 }
 export async function refreshSession() {
-  if (!refreshing)
-    refreshing = (async () => {
+  if (!refreshing) {
+    const refresh = async () => {
       const res = await fetch("/api/v1/auth/refresh", {
         method: "POST",
         credentials: "include",
@@ -37,7 +37,10 @@ export async function refreshSession() {
       });
       const body = await readApiResponse(res);
       session(body.data);
-    })()
+    };
+    refreshing = (navigator.locks
+      ? navigator.locks.request("crs-operator-session-refresh", refresh)
+      : refresh())
       .catch((error) => {
         accessToken = "";
         identity = null;
@@ -47,6 +50,7 @@ export async function refreshSession() {
       .finally(() => {
         refreshing = null;
       });
+  }
   return refreshing;
 }
 export async function api<T = any>(

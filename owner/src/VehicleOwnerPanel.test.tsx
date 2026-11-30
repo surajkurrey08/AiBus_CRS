@@ -7,10 +7,24 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { api } from "./api";
+import { api, ownerCounterApi } from "./api";
 import { VehicleOwnerPanel } from "./VehicleOwnerPanel";
 
-vi.mock("./api", () => ({ api: vi.fn() }));
+vi.mock("./api", () => ({
+  accessToken: () => "",
+  subscribeAuth: () => () => {},
+  api: vi.fn(),
+  ownerCounterApi: {
+    cities: vi.fn(),
+    trips: vi.fn(),
+    seats: vi.fn(),
+    quote: vi.fn(),
+    hold: vi.fn(),
+    releaseHold: vi.fn(),
+    createBooking: vi.fn(),
+    confirmDirect: vi.fn(),
+  },
+}));
 afterEach(cleanup);
 
 it("shows assigned vehicles and occupancy and filters trips using an IST date range", async () => {
@@ -65,4 +79,129 @@ it("shows assigned vehicles and occupancy and filters trips using an IST date ra
       expect.anything(),
     ),
   );
+});
+
+it("lets a vehicle owner search assigned trips and create a booking without admin controls", async () => {
+  vi.mocked(api).mockResolvedValue({
+    data: { vehicles: [], trips: [], totalTrips: 0 },
+  });
+  vi.mocked(ownerCounterApi.cities).mockResolvedValue({
+    data: { cities: ["Mumbai", "Pune"], destinationsByOrigin: { pune: ["Mumbai"] } },
+  });
+  vi.mocked(ownerCounterApi.trips).mockResolvedValue({
+    data: [
+      {
+        id: "trip-owned-1",
+        routeId: "route-1",
+        busId: "car-1",
+        route: "Pune → Mumbai",
+        source: "Pune",
+        destination: "Mumbai",
+        boarding: [{ name: "Pune Stand" }],
+        dropping: [{ name: "Mumbai Stand" }],
+        busName: "Toyota Innova",
+        registration: "MH12OWN1",
+        busType: "7-Passenger MUV",
+        journeyDate: "2031-12-09",
+        departureAt: "2031-12-09T03:30:00.000Z",
+        bookingOpen: true,
+        availableSeats: 6,
+        totalSeats: 7,
+        baseFarePaise: 45000,
+      },
+    ],
+  });
+  vi.mocked(ownerCounterApi.seats).mockResolvedValue({
+    data: {
+      tripId: "trip-owned-1",
+      status: "Scheduled",
+      inventoryOwner: "internal",
+      seats: [
+        { number: "D", deck: "lower", row: 1, column: 2, category: "driver", farePaise: 0, isDriver: true, isBookable: false, state: "blocked" },
+        { number: "FP", deck: "lower", row: 1, column: 1, category: "front_passenger", farePaise: 50000, isBookable: true, state: "available" },
+      ],
+    },
+  });
+  vi.mocked(ownerCounterApi.quote).mockResolvedValue({
+    data: {
+      quoteId: "quote-1",
+      expiresAt: new Date(Date.now() + 120000).toISOString(),
+      pricing: {
+        currency: "INR",
+        seatFares: [{ number: "FP", basePaise: 50000 }],
+        grossPaise: 50000,
+        discountPaise: 0,
+        taxPaise: 2500,
+        chargePaise: 0,
+        totalPaise: 52500,
+        requirements: { age: false, gender: false, mobile: true, gstEnabled: false },
+      },
+    },
+  });
+  vi.mocked(ownerCounterApi.hold).mockResolvedValue({
+    data: {
+      holdId: "hold-123",
+      expiresAt: new Date(Date.now() + 300000).toISOString(),
+      amountPaise: 50000,
+      seats: ["FP"],
+    },
+  });
+  vi.mocked(ownerCounterApi.createBooking).mockResolvedValue({
+    data: {
+      _id: "booking-1",
+      reference: "AB-OWN-1",
+      status: "Pending payment",
+      totalPaise: 52500,
+    },
+  });
+  vi.mocked(ownerCounterApi.confirmDirect).mockResolvedValue({
+    data: {
+      status: "Confirmed",
+      paymentStatus: "Paid",
+      reference: "AB-OWN-1",
+      pnr: "PNR-OWN-99",
+    },
+  });
+
+  render(
+    <VehicleOwnerPanel
+      user={{ id: "owner", name: "Owner A", role: "vehicle_owner" }}
+      onSignOut={vi.fn()}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Booking counter" }));
+  expect(screen.queryByRole("button", { name: "Seat-wise Fare" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Trip Schedule" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Block seats" })).toBeNull();
+
+  const seatBtn = await screen.findByRole("button", { name: "FP, available, 500 rupees" });
+  const available = await ownerCounterApi.seats("trip-owned-1");
+  vi.mocked(ownerCounterApi.seats).mockResolvedValueOnce({
+    data: {
+      ...available.data,
+      seats: available.data.seats.map((seat) => seat.number === "FP"
+        ? { ...seat, state: "booked", bookedByChannel: "operator" }
+        : seat),
+    },
+  });
+  document.dispatchEvent(new Event("booking.data.changed"));
+  await waitFor(() => expect((seatBtn as HTMLButtonElement).disabled).toBe(true));
+  document.dispatchEvent(new Event("booking.data.changed"));
+  await waitFor(() => expect((seatBtn as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(seatBtn);
+
+  await waitFor(() => expect(ownerCounterApi.quote).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole("button", { name: "Hold seats & add passengers" }));
+
+  const paxName = await screen.findByLabelText("Passenger full name FP");
+  fireEvent.change(paxName, { target: { value: "Rohan Verma" } });
+  fireEvent.change(screen.getByLabelText("Passenger mobile FP"), {
+    target: { value: "9876543210" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Confirm booking" }));
+
+  expect(await screen.findByText("PNR: PNR-OWN-99")).toBeTruthy();
+  expect(ownerCounterApi.createBooking).toHaveBeenCalledTimes(1);
+  expect(ownerCounterApi.confirmDirect).toHaveBeenCalledWith("booking-1");
 });

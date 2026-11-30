@@ -58,13 +58,21 @@ test("operator login, fleet and master navigation use real isolated records", as
     page.getByText("Browser Operator", { exact: true }).first(),
   ).toBeVisible();
   const navigation = page.getByRole("navigation", { name: "Workspace navigation" });
-  await navigation.getByRole("button", { name: "Vehicle Master", exact: true }).click();
-  await expect(page.getByText("MH12CR4321",{exact:true})).toBeVisible();
-  await expect(page.getByText("Browser Car",{exact:false}).first()).toBeVisible();
-  await navigation.getByRole("button",{name:"Route Master",exact:true}).click();
-  await expect(page.getByRole("button",{name:"Create route",exact:true})).toBeVisible();
-  await navigation.getByRole("button",{name:"Trip Master",exact:true}).click();
-  await expect(page.getByRole("button",{name:/schedule.*trip|create.*trip/i}).first()).toBeVisible();
+  const master = navigation.getByRole("link", { name: "Master", exact: true });
+  const [masterPage] = await Promise.all([page.waitForEvent("popup"), master.click()]);
+  await expect(masterPage).toHaveURL(/#master$/);
+  await expect(masterPage.getByRole("navigation", { name: "Workspace navigation" })).toBeHidden();
+  await expect(navigation).toBeVisible();
+  const hub = masterPage.getByRole("region", { name: "Master modules" });
+  await hub.getByRole("button", { name: "Vehicle Master", exact: true }).click();
+  await expect(masterPage.getByText("MH12CR4321",{exact:true})).toBeVisible();
+  await expect(masterPage.getByText("Browser Car",{exact:false}).first()).toBeVisible();
+  await masterPage.getByRole("button", { name: "All masters" }).click();
+  await hub.getByRole("button", { name: "Route Master", exact: true }).click();
+  await expect(masterPage.getByRole("button",{name:"Create route",exact:true})).toBeVisible();
+  await masterPage.getByRole("button", { name: "All masters" }).click();
+  await hub.getByRole("button", { name: "Trip Master", exact: true }).click();
+  await expect(masterPage.getByRole("button",{name:/schedule.*trip|create.*trip/i}).first()).toBeVisible();
 
 });
 test("anonymous browser cannot access authenticated administration", async ({

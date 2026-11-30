@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { api, type Identity } from "../../api/client";
+import { useEffect, useState } from "react";
+import { api, authState, subscribeAuth, type Identity } from "../../api/client";
+import { connectBookingRealtime } from "../../../../frontend/src/utils/booking-realtime";
 import { PlatformTable } from "../../components/platform/PlatformTable";
 import { PlatformDetails } from "../../components/platform/PlatformDetails";
 import { Panel } from "../../components/ui/Panel";
@@ -120,6 +121,10 @@ export function PlatformWorkspace({
     save: (v: Record<string, string>, key: string) => Promise<void>;
   } | null>(null);
   const resource = section === "monitor" ? tab : section;
+  useEffect(() => {
+    if (resource !== "bookings" && resource !== "trips") return;
+    return connectBookingRealtime(() => authState().accessToken, subscribeAuth);
+  }, [resource]);
   const mutate = async (
     path: string,
     body: any,
@@ -390,6 +395,7 @@ export function PlatformWorkspace({
         columns={config.columns}
         operators={canPlatform(user, "platform:operators:read")}
         source={resource === "bookings"}
+        live={resource === "bookings" || resource === "trips"}
         onView={resource !== "alerts" ? setSelected : undefined}
       />
       {selected && (

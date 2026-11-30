@@ -2559,6 +2559,32 @@ describe("operator-owned agents and RBAC", () => {
       refundedBookings: 1,
       commissionEarnedPaise: 7250,
     });
+    const dates = "from=2020-01-01&to=2039-12-31";
+    const agentRecords = await get(`/agent/booking-records?${dates}`, x.token);
+    expect(agentRecords.status).toBe(200);
+    expect(agentRecords.body.data.totals[0]).toMatchObject({ count: 7, commissionPaise: 7250 });
+    const otherAgency = await agency();
+    expect((await get(`/agent/booking-records?${dates}`, otherAgency.token)).body.data.bookings).toEqual([]);
+    const selectedAgent = await get(`/operator/agents/${x.agent.id}/records?${dates}`);
+    expect(selectedAgent.status).toBe(200);
+    expect(selectedAgent.body.data.bookings).toHaveLength(7);
+    const staffRecordsPath = `/operator/staff/${base.createdByUserId}/booking-records?${dates}`;
+    const staffRecords = await get(staffRecordsPath);
+    expect(staffRecords.status).toBe(200);
+    expect(staffRecords.body.data.bookings).toHaveLength(7);
+    expect((await get(staffRecordsPath, otherAgency.token)).status).toBe(403);
+    const emptyAgent = await get(`/operator/agents/${otherAgency.agent.id}/records?${dates}`);
+    expect(emptyAgent.status).toBe(200);
+    expect(emptyAgent.body.data.bookings).toEqual([]);
+    const pastRange = await get(`/operator/agents/${x.agent.id}/records?from=2020-01-01&to=2020-01-02`);
+    expect(pastRange.body.data.bookings).toEqual([]);
+    expect((await get(`/operator/agents/${x.agent.id}/records?${dates}`, otherAgency.token)).status).toBe(403);
+    const operatorRecords = await get(`/operator/agent-records?${dates}`);
+    expect(operatorRecords.status).toBe(200);
+    expect(operatorRecords.body.data.totals).toEqual(expect.arrayContaining([
+      expect.objectContaining({ _id: x.agent.id, count: 7, commissionPaise: 7250 }),
+    ]));
+    expect((await get(`/operator/agent-records?${dates}`, x.token)).status).toBe(403);
     expect(
       (await get(`/operator/agents/${x.agent.id}/bookings`)).body.data.bookings,
     ).toHaveLength(7);

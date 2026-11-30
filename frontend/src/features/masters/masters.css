@@ -1,66 +1,83 @@
-﻿.masters-hub {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
-}
-.masters-hub-card {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 16px;
-  padding: 26px;
-  text-align: left;
+.masters-hub {
+  max-width: 960px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--brand-header);
-  color: var(--text, #17201c);
 }
-.masters-hub-card:hover {
-  border-color: var(--brand-accent);
+
+.workspace-crs main.standalone-masters {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1040px;
+  margin-inline: auto;
+  padding-inline: clamp(14px, 3vw, 32px);
+}
+
+.standalone-masters .masters-hub {
+  max-width: none;
+}
+
+.masters-hub-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 18px 22px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text, #17201c);
+  text-align: left;
+  cursor: pointer;
+}
+
+.masters-hub-row + .masters-hub-row {
+  border-top: 1px solid var(--border);
+}
+
+.masters-hub-row:first-child {
+  border-radius: 7px 7px 0 0;
+}
+
+.masters-hub-row:last-child {
+  border-radius: 0 0 7px 7px;
+}
+
+.masters-hub-row:hover,
+.masters-hub-row:focus-visible {
   background: var(--brand-soft);
 }
-.masters-hub-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+
+.masters-hub-row:focus-visible {
+  outline-offset: -3px;
+}
+
+.masters-hub-icon,
+.masters-hub-chevron {
   color: var(--brand-accent);
 }
-.masters-hub-icon {
+
+.masters-hub-copy {
   display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
-  border-radius: 12px;
-  background: var(--brand-soft);
+  gap: 3px;
+  line-height: 1.45;
 }
-.masters-hub-card strong {
-  font-size: 20px;
-  line-height: 1.3;
+
+.masters-hub-copy strong {
+  font-size: 15px;
+  font-weight: 650;
 }
-.masters-hub-description {
+
+.masters-hub-copy > span {
   color: var(--muted);
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
-.masters-hub-items {
-  margin-top: auto;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--muted);
-}
-@media (max-width: 1000px) {
-  .masters-hub {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 650px) {
-  .masters-hub {
-    grid-template-columns: 1fr;
-    gap: 14px;
-  }
-  .masters-hub-card {
-    padding: 20px;
+
+@media (max-width: 600px) {
+  .masters-hub-row {
+    gap: 10px;
+    padding: 14px 12px;
   }
 }

@@ -19,6 +19,7 @@ import { randomUUID } from "node:crypto";
 import { hashPassword } from "../modules/auth/index.js";
 
 import * as M from "../models/index.js";
+import { bookingActors, bookingRecords, describeBookingActor } from "../services/booking-records.service.js";
 
 import {
   amount,
@@ -920,29 +921,26 @@ export function operatorRouter(config: Config) {
         .filter((s: any) => s.state === "booked" && s.bookingId)
         .map((s: any) => s.bookingId);
       const bookings: any[] = bookingIds.length
-        ? await M.Booking.find({ _id: { $in: bookingIds } }).lean()
+        ? await M.Booking.find({ ...tenant(req), _id: { $in: bookingIds } }).lean()
         : [];
       const bookingMap = new Map(bookings.map((b: any) => [String(b._id), b]));
+      const actors = await bookingActors(tenant(req).operatorId, bookings);
 
       const seats = (trip.seats as any[]).map((s) => {
         const booking = s.bookingId ? bookingMap.get(String(s.bookingId)) : null;
         const passenger = booking?.passengers?.find((p: any) => p.seat === s.number);
-        let bookedByChannel: "operator" | "agent" | "customer" | "external" | undefined;
+        let bookedByChannel: string | undefined;
         let bookedByName: string | undefined;
         let bookedPnr: string | undefined;
         let bookedPassengerName: string | undefined;
         if (s.state === "booked" && booking) {
-          bookedByChannel = booking.source || (booking.agentId ? "agent" : "operator");
-          bookedByName =
-            bookedByChannel === "operator"
-              ? "Operator Counter"
-              : bookedByChannel === "agent"
-                ? (booking.commissionSnapshot?.partnerName || "Travel Agent")
-                : bookedByChannel === "external"
-                  ? "API User / External Partner"
-                  : "Customer App";
-          bookedPnr = booking.pnr;
-          bookedPassengerName = passenger?.name || booking.passengers?.[0]?.name;
+          const actor = describeBookingActor(booking, actors.get(String(booking.createdByUserId)));
+          bookedByChannel = actor.channel;
+          bookedByName = actor.name ? `${actor.label} · ${actor.name}` : actor.label;
+          if (req.auth.role !== "agent" || String(booking.agentId) === req.auth.agentId) {
+            bookedPnr = booking.pnr;
+            bookedPassengerName = passenger?.name || booking.passengers?.[0]?.name;
+          }
         }
         return {
           number: s.number,
@@ -1021,6 +1019,18 @@ export function operatorRouter(config: Config) {
         ok(res, { updated: true });
       }),
     );
+  router.get("/staff/:id/booking-records", permit("finance:read"), asyncRoute(async (req, res) => {
+    if (req.auth.role !== "operator_admin") fail(403, "FORBIDDEN", "Operator admin access required");
+    const { operatorId } = tenant(req);
+    const actor = await M.User.exists({ operatorId, _id: parseId(req), role: { $in: ["booking_staff", "agent"] } });
+    if (!actor) fail(404, "NOT_FOUND", "Booking agent not found");
+    res.setHeader("Cache-Control", "no-store");
+    ok(res, await bookingRecords(operatorId, req.query, { staffUserId: String(actor!._id) }, true));
+  }));
+  router.get("/agent-records", permit("finance:read"), asyncRoute(async (req, res) => {
+    if (req.auth.role !== "operator_admin") fail(403, "FORBIDDEN", "Operator admin access required");
+    ok(res, await bookingRecords(tenant(req).operatorId, req.query, {}, true));
+  }));
   router.get(
     "/bookings",
     permit("read"),

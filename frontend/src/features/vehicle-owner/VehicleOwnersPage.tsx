@@ -1,12 +1,87 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Plus, RefreshCw } from "lucide-react";
 import { api } from "../../api/client";
-import { Panel } from "../../components";
+import { Overlay, Panel } from "../../components";
 import { OwnerAccountForm, type Owner } from "./OwnerAccountForm";
 
 const portalUrl = ["localhost", "127.0.0.1"].includes(window.location.hostname)
   ? "http://127.0.0.1:5177/"
   : "https://owner.bookmybus.pro/";
+
+type AssignedVehicle = {
+  id: string;
+  registration: string;
+  name: string;
+  category: string;
+  capacity: number;
+  status: string;
+};
+
+function OwnerVehicles({ owner, onClose }: { owner: Owner; onClose: () => void }) {
+  const [vehicles, setVehicles] = useState<AssignedVehicle[]>();
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api<AssignedVehicle[]>(`/operator/vehicle-owners/${owner.id}/vehicles`, {
+      signal: controller.signal,
+    }).then(({ data }) => {
+      if (!controller.signal.aborted) setVehicles(data);
+    }).catch((issue: Error) => {
+      if (!controller.signal.aborted) setError(issue.message);
+    });
+    return () => controller.abort();
+  }, [owner.id, attempt]);
+
+  return (
+    <Overlay title={`${owner.name} · Assigned vehicles`} onClose={onClose}>
+      <div className="car-editor-body">
+        {error ? (
+          <>
+            <p role="alert">{error}</p>
+            <button type="button" className="btn secondary" onClick={() => {
+              setError("");
+              setAttempt((value) => value + 1);
+            }}>Retry</button>
+          </>
+        ) : !vehicles ? (
+          <p role="status">Loading assigned vehicles…</p>
+        ) : (
+          <>
+            <strong>{vehicles.length} assigned {vehicles.length === 1 ? "vehicle" : "vehicles"}</strong>
+            {vehicles.length === 0 ? <p>No vehicles assigned to this owner yet.</p> : (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Registration</th>
+                      <th scope="col">Vehicle</th>
+                      <th scope="col">Category</th>
+                      <th scope="col">Passenger seats</th>
+                      <th scope="col">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {vehicles.map((vehicle) => (
+                      <tr key={vehicle.id}>
+                        <td>{vehicle.registration}</td>
+                        <td>{vehicle.name}</td>
+                        <td>{vehicle.category}</td>
+                        <td>{vehicle.capacity}</td>
+                        <td>{vehicle.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </Overlay>
+  );
+}
 
 export function VehicleOwnersPage({
   onOpenVehicles,
@@ -19,6 +94,7 @@ export function VehicleOwnersPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [created, setCreated] = useState<Owner>();
+  const [selectedOwner, setSelectedOwner] = useState<Owner>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -90,7 +166,11 @@ export function VehicleOwnersPage({
               <tbody>
                 {owners.map((owner) => (
                   <tr key={owner.id}>
-                    <td>{owner.name}</td>
+                    <td>
+                      <button type="button" className="text-btn" onClick={() => setSelectedOwner(owner)}>
+                        {owner.name} <ArrowUpRight size={14} aria-hidden="true" />
+                      </button>
+                    </td>
                     <td>{owner.loginEmail ?? "Login pending"}</td>
                     <td>
                       {owner.loginEmail ? (
@@ -114,6 +194,9 @@ export function VehicleOwnersPage({
           !loading && !error && <p>No vehicle owners yet.</p>
         )}
       </div>
+      {selectedOwner && (
+        <OwnerVehicles key={selectedOwner.id} owner={selectedOwner} onClose={() => setSelectedOwner(undefined)} />
+      )}
       {editor && (
         <OwnerAccountForm
           owner={editor.owner}

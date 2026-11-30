@@ -18,6 +18,7 @@ import {
   ClipboardList,
   ContactRound,
   Download,
+  FileText,
   Headphones,
   Folders,
   IndianRupee,
@@ -51,6 +52,7 @@ import {
   YAxis,
 } from "recharts";
 import { api, downloadRevenue } from "../api/client.ts";
+import { BookingRecords } from "../components/BookingRecords.tsx";
 import {
   Badge,
   DataTable,
@@ -74,7 +76,8 @@ import {
   TripControls,
 } from "../features/index.ts";
 import { SeatInventory } from "../features/inventory/SeatInventory.tsx";
-import { AgentDailySettlement } from "../features/agents/AgentDailySettlement.tsx";
+import { AgentsPage } from "../features/agents/AgentsPage.tsx";
+import { AgentRecordsPage } from "../features/agents/AgentRecordsPage.tsx";
 import { TripCalendar } from "../features/trips/TripCalendar.tsx";
 import { CarMaster } from "../features/car-master/CarMaster";
 import { VehicleOwnersPage } from "../features/vehicle-owner/VehicleOwnersPage";
@@ -103,7 +106,21 @@ const nav = [
   ["Reports", ChartNoAxesCombined],
   ["Settings", Settings],
   ["Owners", ContactRound],
+  ["Agent Records", FileText],
 ] as const;
+const masterActive = (page: number) => [1, 2, 3, 14, 15].includes(page);
+const sidebarPages = [0, 1, 4, 5, 6, 7, 12, 8, 13, 9, 10, 11] as const;
+const pagePaths = [
+  "overview", "vehicles", "routes", "trips", "layouts", "seats", "counter",
+  "manifest", "agents", "finance", "reports", "settings", "owners",
+  "agent-records", "", "master",
+];
+const workspaceTabUrl = (page: number) => {
+  const url = new URL(window.location.href);
+  url.searchParams.set("view", "standalone");
+  url.hash = pagePaths[page];
+  return `${url.pathname}${url.search}${url.hash}`;
+};
 const navCaptions = [
   "Overview",
   "Vehicles",
@@ -118,6 +135,7 @@ const navCaptions = [
   "Reports",
   "Settings",
   "Owners",
+  "Agent Records",
 ];
 const descriptions = [
   "Your car operator records, departures and recorded ticket sales.",
@@ -133,6 +151,7 @@ const descriptions = [
   "Understand operational performance and track car seat revenues.",
   "Manage your company, team and workspace preferences.",
   "Create vehicle owner accounts and view their login details.",
+  "Review agent booking activity, confirmed sales and recorded commission.",
 ];
 export function App({ demo = false }: { demo?: boolean }) {
   return (
@@ -143,15 +162,29 @@ export function App({ demo = false }: { demo?: boolean }) {
 }
 function Dashboard() {
   const ws = useWorkspace();
+  const standalone = new URLSearchParams(window.location.search).get("view") === "standalone";
   const canManageOwners = !ws.demo && ws.user.role === "operator_admin" &&
     ws.user.permissions.includes("fleet:write");
   const agentWorkspace = isAgentWorkspace(ws.user.role);
+  const canViewAgentRecords = !ws.demo && ws.user.role === "operator_admin" &&
+    ws.user.permissions.includes("finance:read");
   const pageLabel = (index: number) =>
-    agentWorkspace && index === 0 ? "Bookings" : nav[index][0];
+    index === 15 ? "Master" :
+      agentWorkspace && index === 0 ? "Bookings" : nav[index][0];
   const counterGuard = useRef<((proceed: () => void) => void) | null>(null);
   const permitted = (p: string) => ws.user.permissions.includes(p);
+  const canOpenPage = (target: number) =>
+    canOpenWorkspacePage(ws.user.role, target) &&
+    (target !== 12 || canManageOwners) &&
+    (target !== 13 || canViewAgentRecords) &&
+    (target !== 7 || permitted("manifest:read")) &&
+    (![9, 10].includes(target) || permitted("finance:read"));
+  const readPage = () => {
+    const target = pagePaths.indexOf(window.location.hash.slice(1));
+    return target >= 0 && target !== 14 && canOpenPage(target) ? target : 0;
+  };
   const routeNames = ws.records.routes.map((r) => r.route);
-  const [page, setPage] = useState(0),
+  const [page, setPage] = useState(readPage),
     [collapsed, setCollapsed] = useState(
       () => window.matchMedia?.("(max-width: 600px)")?.matches ?? false,
     ),
@@ -165,6 +198,15 @@ function Dashboard() {
       record?: Row;
       save: (r: Row) => void | Promise<void>;
     } | null>(null);
+  useEffect(() => {
+    const syncPage = () => {
+      setPage(readPage());
+      setDetail(null);
+    };
+    syncPage();
+    window.addEventListener("hashchange", syncPage);
+    return () => window.removeEventListener("hashchange", syncPage);
+  }, [ws.user.role, canManageOwners, canViewAgentRecords, permitted("manifest:read"), permitted("finance:read")]);
   const [notifications, setNotifications] = useState(false),
     [account, setAccount] = useState(false),
     [date, setDate] = useState(
@@ -214,16 +256,11 @@ function Dashboard() {
   const navigate = (i: number) => {
     const proceed = () => {
       let target = i;
-      if (i === 13) target = 2;
-      else if (i === 14) target = 3;
-      else if (i === 15) target = 1;
+      if (i === 14) target = 3;
       else if (i === 16) target = 9;
-      if (
-        !canOpenWorkspacePage(ws.user.role, i) ||
-        (target === 12 && !canManageOwners) ||
-        !canOpenWorkspacePage(ws.user.role, target)
-      )
-        return;
+      if (!canOpenPage(target)) return;
+      if (window.location.hash !== `#${pagePaths[target]}`)
+        window.history.pushState(null, "", `#${pagePaths[target]}`);
       setPage(target);
       setDetail(null);
     };
@@ -287,7 +324,7 @@ function Dashboard() {
   ];
   return (
     <div
-      className={`app workspace-crs ${collapsed ? "sidebar-collapsed" : ""} ${page === 6 ? "is-booking-counter" : ""}`}
+      className={`app workspace-crs ${collapsed || standalone ? "sidebar-collapsed" : ""} ${page === 6 ? "is-booking-counter" : ""}`}
     >
       <aside className="sidebar" id="workspace-sidebar">
         <a
@@ -332,11 +369,24 @@ function Dashboard() {
         </button>
         <div className="nav-label">{collapsed ? "•••" : "WORKSPACE"}</div>
         <nav id="workspace-navigation" aria-label="Workspace navigation">
-          {nav.map(([label, Icon], i) => {
-            if (!canOpenWorkspacePage(ws.user.role, i)) return null;
-            if (i === 12 && !canManageOwners) return null;
-            if (i === 7 && !permitted("manifest:read")) return null;
-            if ([9, 10].includes(i) && !permitted("finance:read")) return null;
+          {sidebarPages.map((i) => {
+            const [label, Icon] = nav[i];
+            if (!canOpenPage(i)) return null;
+            if (i === 1) return (
+              <a
+                key="master"
+                aria-label="Master"
+                title="Master"
+                aria-current={masterActive(page) ? "page" : undefined}
+                className={masterActive(page) ? "nav-item active" : "nav-item"}
+                href={workspaceTabUrl(15)}
+                target="_blank"
+                rel="noopener"
+              >
+                <Folders size={21} aria-hidden="true" />
+                <span className="nav-caption" aria-hidden="true">Master</span>
+              </a>
+            );
             return (
               <React.Fragment key={label}>
                 {i === 4 && (
@@ -344,24 +394,26 @@ function Dashboard() {
                     {collapsed ? "•••" : "INVENTORY"}
                   </div>
                 )}
-                {i === 8 && (
+                {(i === 12 || (i === 8 && !canManageOwners)) && (
                   <div className="nav-label">
                     {collapsed ? "•••" : "BUSINESS"}
                   </div>
                 )}
                 {i === 11 && <div className="nav-divider" />}
-                <button
+                <a
                   aria-label={pageLabel(i)}
                   title={pageLabel(i)}
                   aria-current={page === i ? "page" : undefined}
                   className={page === i ? "nav-item active" : "nav-item"}
-                  onClick={() => navigate(i)}
+                  href={i === 0 ? "#overview" : workspaceTabUrl(i)}
+                  target={i === 0 ? undefined : "_blank"}
+                  rel={i === 0 ? undefined : "noopener"}
                 >
                   <Icon size={21} aria-hidden="true" />
                   <span className="nav-caption" aria-hidden="true">
                     {agentWorkspace && i === 0 ? "Bookings" : navCaptions[i]}
                   </span>
-                </button>
+                </a>
               </React.Fragment>
             );
           })}
@@ -399,7 +451,7 @@ function Dashboard() {
       <div className="main-shell">
         <header className="topbar">
           <div className="breadcrumb">
-            <button
+            {!standalone && <button
               className="sidebar-toggle"
               aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
               aria-expanded={!collapsed}
@@ -408,10 +460,10 @@ function Dashboard() {
               onClick={() => setCollapsed(!collapsed)}
             >
               {collapsed ? <Menu size={21} /> : <X size={21} />}
-            </button>
+            </button>}
             Workspace
             <ChevronRight size={13} />
-            {[13, 14].includes(page) && (
+            {masterActive(page) && page !== 15 && (
               <>
                 <button
                   className="text-btn"
@@ -527,7 +579,8 @@ function Dashboard() {
             </div>
           )}
         </header>
-        <main>
+        <main className={standalone && page === 4 ? "standalone-layouts" :
+          standalone && page === 15 ? "standalone-masters" : undefined}>
           <div className="page-heading">
             <div>
               <div className="eyebrow">
@@ -546,7 +599,7 @@ function Dashboard() {
               </p>
             </div>
             <div className="heading-actions">
-              {[0, 2, 3, 4, 5, 9].includes(page) && (
+              {[0, 2, 3, 5, 9].includes(page) && (
                 <label className="date-control">
                   <CalendarDays size={16} />
                   <input
@@ -557,15 +610,10 @@ function Dashboard() {
                   />
                 </label>
               )}
-              {[0, 4].includes(page) && permitted("bookings:write") ? (
+              {page === 0 && permitted("bookings:write") ? (
                 <button className="btn primary" onClick={newBooking}>
                   <Plus size={16} />
                   New booking
-                </button>
-              ) : page === 8 && permitted("offers:write") ? (
-                <button className="btn primary" onClick={() => edit("Offer")}>
-                  <Plus size={16} />
-                  Create offer
                 </button>
               ) : page === 9 ? (
                 <button
@@ -598,7 +646,17 @@ function Dashboard() {
             </span>
             <span className="today-pill">{date}</span>
           </div>
-          {page === 0 && agentWorkspace && (
+          {page === 0 && !ws.demo && ws.user.role === "agent" && (
+            <Panel title="Booking history">
+              <BookingRecords load={api} path="/agent/booking-records" />
+              <details>
+                <summary>Manage bookings</summary>
+                <DataTable rows={bookings} journeyDate={date} columns={bookingCols}
+                  title="bookings" onView={setDetail} />
+              </details>
+            </Panel>
+          )}
+          {page === 0 && agentWorkspace && (ws.demo || ws.user.role !== "agent") && (
             <Panel title="Booking history">
               <DataTable
                 rows={bookings}
@@ -920,32 +978,7 @@ function Dashboard() {
           )}
           {page === 6 && <BookingCounter navigationGuard={counterGuard} />}
           {page === 7 && <LiveManifest date={date} initialRoute={trip} />}
-          {page === 8 && (
-            <Panel title="Travel Agencies & Agents">
-              <p>
-                Agency management, partner credit limits, commission calculation
-                and daily settlements.
-              </p>
-              <DataTable
-                key="agents"
-                rows={(ws.raw.agents || []).map((a: any) => ({
-                  id: a._id || a.id,
-                  name: a.name || a.agencyName || "Agency",
-                  email: a.email || "—",
-                  commission: `${a.commissionRate || 0}%`,
-                  status: a.status || "Active",
-                }))}
-                columns={[
-                  ["name", "Agency name"],
-                  ["email", "Email"],
-                  ["commission", "Commission"],
-                  ["status", "Status"],
-                ]}
-                title="agents"
-              />
-              <AgentDailySettlement />
-            </Panel>
-          )}
+          {page === 8 && <AgentsPage />}
           {page === 9 && permitted("finance:read") && <FinanceHub />}
           {page === 10 && (
             <>
@@ -1043,7 +1076,9 @@ function Dashboard() {
           )}
           {page === 11 && <LiveSettings />}
           {page === 12 && canManageOwners && <VehicleOwnersPage onOpenVehicles={() => navigate(1)} />}
-          {page === 13 && <AreaMaster defaultTab="cities" />}
+          {page === 13 && canViewAgentRecords && (
+            <AgentRecordsPage staff={ws.raw.staff} />
+          )}
           {page === 14 && <CarTripMaster />}
           {page === 15 && <MasterHub onOpen={navigate} />}
           {page === 16 && permitted("finance:read") && <FinanceHub />}

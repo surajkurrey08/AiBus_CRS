@@ -1,54 +1,49 @@
-import { ArrowUpRight, CalendarClock, MapPin, Car } from "lucide-react";
+import { ChevronRight, CalendarClock, Route, Car } from "lucide-react";
 import "./masters.css";
 const modules = [
   {
-    id: 12,
-    name: "Car Master",
+    id: 1,
+    name: "Vehicle Master",
     icon: Car,
     description:
-      "Manage 4-seater and 7-seater cars, categories, and fleet records.",
-    items: "Vehicles · 4/7-Passenger Capacities · Maintenance · Status",
+      "Manage vehicle registrations, seating capacity and fleet status.",
   },
   {
-    id: 13,
-    name: "Area Master",
-    icon: MapPin,
+    id: 2,
+    name: "Route Master",
+    icon: Route,
     description:
-      "Configure service cities, pickup points, drop points and landmarks.",
-    items: "Cities · Pickup / drop points · POI · Route stops",
+      "Manage routes, service cities, pickup points and drop points.",
   },
   {
-    id: 14,
-    name: "Car Trip Master",
+    id: 3,
+    name: "Trip Master",
     icon: CalendarClock,
     description:
-      "Manage One-Way and Round-Trip car trip schedules and journey operations.",
-    items: "One Way · Round Trip · Seat inventory · Fares in paise",
+      "Schedule one-way and round trips, set fares and manage departures.",
   },
 ] as const;
 export function MasterHub({
   onOpen,
 }: {
-  onOpen: (module: 12 | 13 | 14) => void;
+  onOpen: (module: 1 | 2 | 3) => void;
 }) {
   return (
     <section className="masters-hub" aria-label="Master modules">
-      {modules.map(({ id, name, icon: Icon, description, items }) => (
+      {modules.map(({ id, name, icon: Icon, description }) => (
         <button
-          className="masters-hub-card"
+          type="button"
+          className="masters-hub-row"
           key={id}
           aria-label={name}
           onClick={() => onOpen(id)}
         >
-          <span className="masters-hub-top">
-            <span className="masters-hub-icon">
-              <Icon size={27} aria-hidden="true" />
-            </span>
-            <ArrowUpRight size={20} aria-hidden="true" />
+          <Icon className="masters-hub-icon" size={21} aria-hidden="true" />
+          <span className="masters-hub-copy">
+            <strong>{name}</strong>
+            <span>{description}</span>
           </span>
-          <strong>{name}</strong>
-          <span className="masters-hub-description">{description}</span>
-          <span className="masters-hub-items">{items}</span>
+          <ChevronRight className="masters-hub-chevron" size={18} aria-hidden="true" />
         </button>
       ))}
     </section>

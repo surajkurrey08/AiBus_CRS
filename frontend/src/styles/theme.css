@@ -103,7 +103,9 @@
   display: none;
 }
 .workspace-crs .sidebar .nav-item {
-  padding: 0;
+  box-sizing: border-box;
+  align-items: center;
+  padding: 6px 4px;
   justify-content: center;
   flex-direction: column;
   gap: 4px;

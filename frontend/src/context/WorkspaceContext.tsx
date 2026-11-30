@@ -220,6 +220,7 @@ export function WorkspaceProvider({
         "booking.confirmed",
         "booking.created",
         "booking.updated",
+        "booking.data.changed",
         "pricing.updated",
         "booking.cancelled",
         "trip.status.updated",
@@ -227,7 +228,10 @@ export function WorkspaceProvider({
         "refund.status.changed",
         "operator.notification",
       ])
-        socket.on(event, () => void refresh());
+        socket.on(event, () => {
+          void refresh();
+          document.dispatchEvent(new Event("booking.data.changed"));
+        });
       socket.on("connect_error", () => {
         /* REST remains usable; polling below restores state. */
       });

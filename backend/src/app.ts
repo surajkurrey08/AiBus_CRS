@@ -220,7 +220,7 @@ export function createApp(
   );
   app.use("/api/v1/finance", authenticate(config), financeRouter());
   app.use("/api/v1/operator", authenticate(config), operatorStaffOnly);
-  app.use("/api/v1/owner", authenticate(config), vehicleOwnerRouter());
+  app.use("/api/v1/owner", authenticate(config), vehicleOwnerRouter(config));
   app.use("/api/v1/operator", vehicleOwnerManagementRouter());
   app.use("/api/v1/operator/operations", operationsRouter(config));
   app.use(

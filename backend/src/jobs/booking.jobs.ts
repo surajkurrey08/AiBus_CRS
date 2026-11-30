@@ -142,6 +142,23 @@ export async function publishOutbox(io: Server) {
         eventId: String(row._id),
         resourceId: row.resourceId,
       });
+    if (/^booking\.(created|confirmed|updated|cancelled)$|^seat\.availability\.changed$/.test(String(row.event)) &&
+        mongoose.isValidObjectId(row.resourceId)) {
+      const bookingEvent = String(row.event).startsWith("booking.");
+      const scope = { operatorId: row.operatorId };
+      const booking = bookingEvent
+        ? await Booking.findOne({ ...scope, _id: row.resourceId }).select("tripId agentId").lean()
+        : null;
+      const tripId = bookingEvent ? booking?.tripId : row.resourceId;
+      if (tripId) {
+        const trip = await Trip.findOne({ ...scope, _id: tripId }).select("fleetOwnerId").lean();
+        if (trip?.fleetOwnerId)
+          io.to(`owner:${row.operatorId}:${trip.fleetOwnerId}`).emit("booking.data.changed");
+      }
+      if (bookingEvent) io.to("platform:bookings").emit("booking.data.changed");
+      if (booking?.agentId)
+        io.to(`agent:${row.operatorId}:${booking.agentId}`).emit("booking.data.changed");
+    }
     await Outbox.updateOne(
       { _id: row._id, operatorId: row.operatorId, deliveredAt: null },
       { $set: { deliveredAt: new Date() } },

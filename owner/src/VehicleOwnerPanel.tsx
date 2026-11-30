@@ -3,12 +3,18 @@ import {
   ArrowRight,
   CalendarDays,
   CarFront,
+  CircleCheck,
   LayoutDashboard,
   LogOut,
   RefreshCw,
+  Ticket,
   UsersRound,
 } from "lucide-react";
-import { api, type Identity } from "./api";
+import { accessToken, api, subscribeAuth, type Identity } from "./api";
+import { connectBookingRealtime } from "../../frontend/src/utils/booking-realtime";
+import { backgroundRefresh } from "../../frontend/src/utils/background-refresh";
+import { OwnerBookingCounter } from "./OwnerBookingCounter";
+import { BookingRecords } from "../../frontend/src/components/BookingRecords";
 
 interface Overview {
   vehicles: {
@@ -61,24 +67,31 @@ export function VehicleOwnerPanel({
   const [range, setRange] = useState(filter);
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
+  const [view, setView] = useState<"overview" | "counter" | "history">("overview");
+  useEffect(() => connectBookingRealtime(accessToken, subscribeAuth), []);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setError("");
     const query = new URLSearchParams({ ...range, page: String(page) });
-    api<Overview>(`/owner/overview?${query}`, { signal: controller.signal })
+    const load = () => api<Overview>(`/owner/overview?${query}`, { signal: controller.signal })
       .then(({ data: next }) => {
-        if (!controller.signal.aborted) setData(next);
-      })
+        if (!controller.signal.aborted) {
+          setData(next);
+          setError("");
+        }
+      });
+    void load()
       .catch((issue: Error) => {
         if (!controller.signal.aborted) setError(issue.message);
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
+    if (view === "overview") backgroundRefresh(controller.signal, load);
     return () => controller.abort();
-  }, [range, page, revision]);
+  }, [range, page, revision, view]);
 
   const pages = Math.max(1, Math.ceil((data?.totalTrips ?? 0) / 25));
   const vehicles = data?.vehicles ?? [];
@@ -92,7 +105,7 @@ export function VehicleOwnerPanel({
     {
       label: "Active vehicles",
       value: vehicles.filter((vehicle) => vehicle.status === "Active").length,
-      Icon: CarFront,
+      Icon: CircleCheck,
       target: "#my-vehicles",
     },
     {
@@ -111,25 +124,43 @@ export function VehicleOwnerPanel({
   return (
     <div className="vehicle-owner-page">
       <header className="vehicle-owner-header">
-        <div className="vehicle-owner-brand-group">
+        <a
+          className="vehicle-owner-brand-group"
+          href="#owner-overview"
+          onClick={() => setView("overview")}
+        >
           <img
             className="vehicle-owner-logo"
             src="/CRS.png"
             alt="CRS — Central Reservation System"
           />
-          <span className="vehicle-owner-brand-divider" aria-hidden="true" />
           <span className="vehicle-owner-portal-tag">Vehicle Owner</span>
-        </div>
+        </a>
         <nav className="vehicle-owner-nav" aria-label="Vehicle owner workspace">
-          <a href="#owner-overview">
+          <a
+            href="#owner-overview"
+            className={view === "overview" ? "is-active" : undefined}
+            onClick={() => setView("overview")}
+          >
             <LayoutDashboard size={16} /> Overview
           </a>
-          <a href="#my-vehicles">
+          <a href="#my-vehicles" onClick={() => setView("overview")}>
             <CarFront size={16} /> My vehicles
           </a>
-          <a href="#owner-trips">
+          <button
+            type="button"
+            className={view === "counter" ? "is-active" : undefined}
+            onClick={() => setView("counter")}
+          >
+            <Ticket size={16} /> Booking counter
+          </button>
+          <a href="#owner-trips" onClick={() => setView("overview")}>
             <CalendarDays size={16} /> Trips &amp; occupancy
           </a>
+          <button type="button" className={view === "history" ? "is-active" : undefined}
+            onClick={() => setView("history")}>
+            <Ticket size={16} /> Booking history
+          </button>
         </nav>
         <button className="btn secondary owner-signout-btn" onClick={onSignOut}>
           <LogOut size={16} /> Sign out
@@ -138,20 +169,44 @@ export function VehicleOwnerPanel({
       <main className="vehicle-owner-content" id="owner-overview">
         <div className="vehicle-owner-heading">
           <div className="vehicle-owner-heading-copy">
-            <span className="vehicle-owner-eyebrow">
-              <CarFront size={14} aria-hidden="true" /> Fleet &amp; Occupancy Portal
-            </span>
-            <h1>Vehicle Owner Dashboard</h1>
+            <h1>
+              {view === "counter" ? "Owner Booking Counter" : view === "history" ? "Booking history" : "Vehicle Owner Dashboard"}
+            </h1>
             <p>{user.name}</p>
           </div>
-          <button
-            className="btn secondary owner-refresh-btn"
-            disabled={loading}
-            onClick={() => setRevision((value) => value + 1)}
-          >
-            <RefreshCw size={16} /> Refresh
-          </button>
+          <div className="vehicle-owner-heading-actions">
+            {view === "overview" ? (
+              <button
+                type="button"
+                className="btn secondary owner-refresh-btn"
+                onClick={() => setView("counter")}
+              >
+                <Ticket size={16} /> Book seats
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn secondary owner-refresh-btn"
+                onClick={() => setView("overview")}
+              >
+                <LayoutDashboard size={16} /> Back to overview
+              </button>
+            )}
+            <button
+              className="btn secondary owner-refresh-btn"
+              disabled={loading}
+              onClick={() => setRevision((value) => value + 1)}
+            >
+              <RefreshCw size={16} /> Refresh
+            </button>
+          </div>
         </div>
+        {view === "counter" ? (
+          <OwnerBookingCounter onBooked={() => setRevision((value) => value + 1)} />
+        ) : view === "history" ? (
+          <BookingRecords load={api} path="/owner/booking-records" groupedBy="vehicle" />
+        ) : (
+          <>
         {error && <p role="alert">{error}</p>}
         {loading && <p role="status">Loading owner records…</p>}
         <section aria-label="Fleet summary" className="vehicle-owner-metrics">
@@ -325,6 +380,8 @@ export function VehicleOwnerPanel({
             </>
           )}
         </section>
+          </>
+        )}
       </main>
     </div>
   );

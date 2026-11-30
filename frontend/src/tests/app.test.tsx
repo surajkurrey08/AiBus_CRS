@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -36,7 +37,15 @@ beforeAll(() => {
   };
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
+function openPage(link: HTMLElement) {
+  expect(link.getAttribute("target")).toBe(link.getAttribute("href") === "#overview" ? null : "_blank");
+  act(() => {
+    window.history.replaceState(null, "", new URL(link.getAttribute("href")!, window.location.href).hash);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+}
 beforeEach(() => {
+  window.history.replaceState(null, "", "/");
   localStorage.clear();
   // Demo booking fixtures belong to this journey date, independent of wall time.
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -70,22 +79,19 @@ describe("Operator workflows", () => {
       ).toBeNull();
       expect(screen.queryByRole("button", { name: "Bus Master" })).toBeNull();
 
-      // Directly accessible Vehicle Master in navigation
       const nav = screen.getByRole("navigation", { name: "Workspace navigation" });
-      const carMasterBtn = within(nav).getByRole("button", { name: "Vehicle Master" });
-      await user.click(carMasterBtn);
+      const master = within(nav).getByRole("link", { name: "Master" });
+      openPage(master);
+      const hub = screen.getByRole("region", { name: "Master modules" });
+      await user.click(within(hub).getByRole("button", { name: "Vehicle Master" }));
       expect(screen.getByText("Vehicle Fleet")).toBeTruthy();
-      expect(carMasterBtn.getAttribute("aria-current")).toBe("page");
+      expect(master.getAttribute("aria-current")).toBe("page");
 
-      // Directly accessible Trip Master in navigation
-      const tripMasterBtn = within(nav).getByRole("button", { name: "Trip Master" });
-      await user.click(tripMasterBtn);
+      openPage(master);
+      await user.click(screen.getByRole("button", { name: "Trip Master" }));
       expect(screen.getByText("Car Trip Master")).toBeTruthy();
-      expect(tripMasterBtn.getAttribute("aria-current")).toBe("page");
 
-      // Directly accessible Seat Layout Designer
-      const layoutBtn = within(nav).getByRole("button", { name: "Seat Layout Designer" });
-      await user.click(layoutBtn);
+      openPage(within(nav).getByRole("link", { name: "Seat Layout Designer" }));
       expect(screen.getAllByText(/Seat Layout Designer/i).length).toBeGreaterThan(0);
     } finally {
       vi.unstubAllGlobals();
@@ -144,12 +150,10 @@ describe("Operator workflows", () => {
     );
   });
   it("opens all screens in the Car CRS navigation", async () => {
-    const user = userEvent.setup();
     render(<App demo />);
     const labels = [
-      "Vehicle Master",
-      "Route Master",
-      "Trip Master",
+      "Overview",
+      "Master",
       "Seat Layout Designer",
       "Seat Availability",
       "Booking Counter",
@@ -161,8 +165,8 @@ describe("Operator workflows", () => {
     ];
     const nav = screen.getByRole("navigation", { name: "Workspace navigation" });
     for (const name of labels) {
-      const btn = within(nav).getByRole("button", { name });
-      await user.click(btn);
+      const btn = within(nav).getByRole("link", { name });
+      openPage(btn);
       expect(btn.getAttribute("aria-current")).toBe("page");
     }
   });
@@ -170,7 +174,8 @@ describe("Operator workflows", () => {
     const user = userEvent.setup();
     render(<App demo />);
     const nav = screen.getByRole("navigation", { name: "Workspace navigation" });
-    await user.click(within(nav).getByRole("button", { name: "Vehicle Master" }));
+    openPage(within(nav).getByRole("link", { name: "Master" }));
+    await user.click(screen.getByRole("button", { name: "Vehicle Master" }));
     await user.click(screen.getByRole("button", { name: "Add Vehicle" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("Add New Vehicle")).toBeTruthy();
@@ -194,9 +199,7 @@ describe("Operator workflows", () => {
   it("shows passenger manifest and toggles passenger check-in", async () => {
     const user = userEvent.setup();
     render(<App demo />);
-    await user.click(
-      screen.getByRole("button", { name: "Passenger Manifest" }),
-    );
+    openPage(screen.getByRole("link", { name: "Passenger Manifest" }));
     await user.click(
       screen.getAllByRole("button", { name: "Toggle check-in" })[0],
     );

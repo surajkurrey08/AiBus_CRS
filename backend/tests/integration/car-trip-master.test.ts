@@ -130,6 +130,20 @@ describe("Operator Car Trip Master Scheduling Integration", () => {
     expect(before.status).toBe(201);
     expect((await assign(ownerB, null)).status).toBe(409);
     expect((await assign(ownerB, ownerA)).status).toBe(200);
+    const assigned = (ownerId: string) => request(app)
+      .get(`/api/v1/operator/vehicle-owners/${ownerId}/vehicles`)
+      .set("Authorization", auth);
+    const assignedB = await assigned(ownerB);
+    expect(assignedB.status).toBe(200);
+    expect(assignedB.body.data).toEqual([expect.objectContaining({
+      id: String(carSedan._id),
+      registration: carSedan.registrationNumber,
+      capacity: 4,
+    })]);
+    const assignedA = await assigned(ownerA);
+    expect(assignedA.status).toBe(200);
+    expect(assignedA.body.data).toEqual([]);
+    expect((await assigned(String(foreignOwner._id))).status).toBe(404);
     const after = await schedule("2031-12-10");
     expect(after.status).toBe(201);
     const login = (email: string) => request(app).post("/api/v1/auth/login").set("X-Aibus-Client", "owner")
@@ -489,5 +503,139 @@ describe("Operator Car Trip Master Scheduling Integration", () => {
     expect(citiesRes.body.data.destinationsByOrigin.pune).toEqual(
       expect.arrayContaining(["Lonavla", "Thana", "Mumbai"]),
     );
+  });
+
+  it("allows an active vehicle owner to search and book only their own assigned car trips", async () => {
+    const ownerRes = await request(app)
+      .post("/api/v1/operator/vehicle-owners")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        name: "Fleet Owner Counter",
+        email: "owner.counter@carcrs.test",
+        password: "Owner-pass-123!",
+      });
+    expect(ownerRes.status).toBe(201);
+
+    const assignRes = await request(app)
+      .patch(`/api/v1/operator/cars/${carMuv._id}/owner`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ ownerId: ownerRes.body.data.id, expectedOwnerId: null });
+    expect(assignRes.status).toBe(200);
+
+    const muvTripRes = await request(app)
+      .post("/api/v1/operator/trips")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        carId: String(carMuv._id),
+        routeId: String(route._id),
+        journeyDate: "2030-12-12",
+        departureAt: "2030-12-12T09:00:00+05:30",
+        estimatedArrivalAt: "2030-12-12T12:00:00+05:30",
+        tripType: "ONE_WAY",
+        baseFareRupees: 400,
+        status: "Scheduled",
+      });
+    expect(muvTripRes.status).toBe(201);
+    const ownedTripId = muvTripRes.body.data._id;
+
+    await request(app)
+      .post("/api/v1/operator/trips")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        carId: String(carSedan._id),
+        routeId: String(route._id),
+        journeyDate: "2030-12-12",
+        departureAt: "2030-12-12T13:00:00+05:30",
+        estimatedArrivalAt: "2030-12-12T16:00:00+05:30",
+        tripType: "ONE_WAY",
+        baseFareRupees: 400,
+        status: "Scheduled",
+      });
+
+    const ownerLogin = await request(app)
+      .post("/api/v1/auth/login")
+      .set("X-Aibus-Client", "owner")
+      .send({ email: "owner.counter@carcrs.test", password: "Owner-pass-123!" });
+    expect(ownerLogin.status).toBe(200);
+    const ownerToken = ownerLogin.body.data.accessToken;
+
+    const tripsRes = await request(app)
+      .get("/api/v1/owner/counter/trips?from=Raipur&to=Bilaspur&journeyDate=2030-12-12")
+      .set("Authorization", `Bearer ${ownerToken}`);
+    expect(tripsRes.status).toBe(200);
+    expect(tripsRes.body.data).toHaveLength(1);
+    expect(tripsRes.body.data[0].id).toBe(ownedTripId);
+
+    const holdRes = await request(app)
+      .post(`/api/v1/owner/counter/trips/${ownedTripId}/holds`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ seats: ["FP"] });
+    expect(holdRes.status).toBe(201);
+
+    const quoteRes = await request(app)
+      .post(`/api/v1/owner/counter/trips/${ownedTripId}/quote`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ seats: ["FP"], holdId: holdRes.body.data.holdId });
+    expect(quoteRes.status).toBe(200);
+
+    const bookingRes = await request(app)
+      .post("/api/v1/owner/counter/bookings")
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .set("Idempotency-Key", "owner-booking-key-123456")
+      .send({
+        tripId: ownedTripId,
+        holdId: holdRes.body.data.holdId,
+        quoteId: quoteRes.body.data.quoteId,
+        passengers: [
+          {
+            seat: "FP",
+            name: "Rohan Verma",
+            phone: "9876543210",
+            boarding: "Raipur Station",
+            dropping: "Bilaspur Stand",
+          },
+        ],
+        contact: { phone: "9876543210" },
+      });
+    expect(bookingRes.status).toBe(201);
+
+    const confirmRes = await request(app)
+      .post(`/api/v1/owner/counter/bookings/${bookingRes.body.data._id}/confirm-direct`)
+      .set("Authorization", `Bearer ${ownerToken}`);
+    expect(confirmRes.status).toBe(200);
+    expect(confirmRes.body.data.status).toBe("Confirmed");
+    expect(confirmRes.body.data.pnr).toBeTruthy();
+    const history = await request(app)
+      .get("/api/v1/owner/booking-records?from=2020-01-01&to=2039-12-31")
+      .set("Authorization", `Bearer ${ownerToken}`);
+    expect(history.status).toBe(200);
+    expect(history.body.data.bookings).toHaveLength(1);
+    expect(history.body.data.bookings[0]).toMatchObject({
+      pnr: confirmRes.body.data.pnr,
+      actor: { channel: "owner", name: "Fleet Owner Counter" },
+      passengers: [{ name: "Rohan Verma", seat: "FP" }],
+    });
+    expect(history.body.data.totals[0]).toMatchObject({ count: 1, confirmed: 1 });
+    expect(history.body.data.bookings[0]).not.toHaveProperty("commissionPaise");
+    const operatorSeats = await request(app)
+      .get(`/api/v1/operator/trips/${ownedTripId}/seats`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(operatorSeats.status).toBe(200);
+    expect(operatorSeats.body.data.seats.find((seat: { number: string }) => seat.number === "FP"))
+      .toMatchObject({ bookedByChannel: "owner", bookedByName: "Vehicle Owner · Fleet Owner Counter" });
+
+    // Unassigned sedan trip must stay hidden & forbidden from this owner
+    const sedanTrip = await M.Trip.findOne({ carId: carSedan._id, journeyDate: "2030-12-12" }).lean();
+    const otherSeatsRes = await request(app)
+      .get(`/api/v1/owner/counter/trips/${sedanTrip!._id}/seats`)
+      .set("Authorization", `Bearer ${ownerToken}`);
+    expect(otherSeatsRes.status).toBe(404);
+
+    // Operator fare-editing endpoints remain blocked for vehicle_owner
+    const fareEditRes = await request(app)
+      .patch(`/api/v1/operator/trips/${ownedTripId}/seat-fares`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ seatFares: { FP: 100000 } });
+    expect(fareEditRes.status).toBe(403);
   });
 });
