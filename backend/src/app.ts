@@ -31,6 +31,7 @@ import swaggerUi from "swagger-ui-express";
 import { allowedWebOrigins, type Config } from "./config/env.js";
 import { openapi } from "./docs/openapi.js";
 import { publicApiSpec } from "./docs/public-api.openapi.js";
+import { livePartnerApiSpec } from "./docs/live-partner.openapi.js";
 import {
   authRouter,
   authenticate,
@@ -190,6 +191,19 @@ export function createApp(
     }),
   );
   app.use("/api/v1/public", publicApiRouter(config, limiter));
+  const liveDocsOptions = {
+    swaggerOptions: {
+      supportedSubmitMethods: ["get"],
+      persistAuthorization: false,
+      queryConfigEnabled: false,
+      validatorUrl: null,
+    },
+  };
+  app.use(
+    "/api/v1/live/docs",
+    ...swaggerUi.serveFiles(livePartnerApiSpec, liveDocsOptions),
+    swaggerUi.setup(livePartnerApiSpec, liveDocsOptions),
+  );
   app.use("/api/v1/live", livePartnerInventoryRouter(limiter));
   app.use("/api/v1/live-car", liveCarInventoryRouter(limiter));
   app.get("/api/v1/openapi.json", authenticate(config), (_req, res) =>
