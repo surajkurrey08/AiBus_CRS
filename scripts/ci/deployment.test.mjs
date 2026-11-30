@@ -7,23 +7,23 @@ import { spawnSync } from 'node:child_process';
 const sha = 'a'.repeat(40), repository = 'owner/repo';
 const success = { id: 10, head_sha: sha, head_branch: 'main', event: 'push', head_repository: { full_name: repository }, status: 'completed', conclusion: 'success' };
 
-test('release review requires explicit attestation and a safe evidence reference', () => {
+test('deployment requires DEPLOY and a safe run reference', () => {
   const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
   for (const [reviewed, reference, expected] of [
-    ['true', 'backup-2026-11-30/review-42', 0],
-    ['false', 'backup-42', 1], ['true', '', 1],
-    ['true', '$(whoami)', 1], ['true', 'review with spaces', 1],
+    ['DEPLOY', 'backup-2026-11-30/review-42', 0],
+    ['false', 'backup-42', 1], ['DEPLOY', '', 1],
+    ['DEPLOY', '$(whoami)', 1], ['DEPLOY', 'review with spaces', 1],
   ]) {
     const result = spawnSync(bash, ['scripts/ci/validate-release-review.sh'], { env: { ...process.env,
-      RELEASE_COMPATIBILITY_REVIEWED: reviewed, RELEASE_REVIEW_REFERENCE: reference } });
+      RELEASE_DEPLOY_CONFIRMATION: reviewed, RELEASE_REVIEW_REFERENCE: reference } });
     assert.equal(result.status, expected, String(result.stderr));
   }
 });
 
-test('protected workflow carries reviewed evidence and binds VPS approval to the candidate', () => {
+test('single-input workflow binds VPS approval to the candidate', () => {
   const cd = readFileSync('.github/workflows/deploy-production.yml', 'utf8');
-  assert.match(cd, /inputs\.compatibility_reviewed/);
-  assert.match(cd, /inputs\.review_reference/);
+  assert.doesNotMatch(cd, /inputs\.(compatibility_reviewed|review_reference|rollback_reviewed)/);
+  assert.match(cd, /RELEASE_DEPLOY_CONFIRMATION/);
   const deploy = readFileSync('scripts/deploy.sh', 'utf8');
   assert.ok(deploy.indexOf('flock -n') < deploy.indexOf('approved-revision.next'));
   assert.match(deploy, /RELEASE_REVIEWED_REVISION:-\} == "\$REVISION"/);

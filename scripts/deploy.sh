@@ -35,7 +35,7 @@ if [[ ${RELEASE_REVIEWED_REVISION:-} == "$REVISION" ]]; then
   [[ ${RELEASE_REVIEW_REFERENCE:-} =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/-]{2,199}$ ]] || fail 'Invalid release review reference'
   [[ ${RELEASE_ROLLBACK_REVIEWED:-} == true || ${RELEASE_ROLLBACK_REVIEWED:-} == false ]] || fail 'Invalid rollback review'
   # Called only after the protected production job and exact CI recheck.
-  # Persist the attestation under the deployment lock; never infer backup success.
+  # Persist deployment authorization under the lock; never infer backup success.
   printf 'revision=%s\nreference=%s\nrollback=%s\nrecorded_at=%s\n' "$REVISION" "$RELEASE_REVIEW_REFERENCE" "$RELEASE_ROLLBACK_REVIEWED" "$(date -u +%FT%TZ)" > "$RELEASE/review.txt"
   printf '%s\n' "$REVISION" > "$ROOT/shared/approved-revision.next"
   mv -f "$ROOT/shared/approved-revision.next" "$ROOT/shared/approved-revision"
