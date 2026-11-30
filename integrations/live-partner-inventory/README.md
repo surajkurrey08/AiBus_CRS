@@ -10,6 +10,8 @@ Disabling production access revokes the current credential. Suspending access bl
 
 ## Search trips
 
+Open production Swagger at `https://partner.bookmybus.pro/api/v1/live/docs/`. Click **Authorize** and paste the production credential without the `Bearer` prefix. Open **Search live trips**, click **Try it out**, enter the route and date, then click **Execute**. Swagger keeps authorization in memory for the current page. If IP locking is enabled, browser requests must come from an allowed outbound IP.
+
 `GET https://partner.bookmybus.pro/api/v1/live/trips/search`
 
 Required query parameters:
@@ -55,6 +57,26 @@ Errors use `{ "error": { "code", "message", "requestId" } }` and include the `X-
 | `RATE_LIMITED`                       | The API gateway's source-IP limit was exceeded. Wait and retry.                                                                                                     |
 
 `NO_ACTIVE_ROUTE_MATCH` and `NO_PUBLISHED_TRIPS_MATCH` are successful empty results, not errors. Verify route spelling/date, operator selection, trip publication, active vehicle/route, future departure time, and that sales are open in CRS.
+
+## Production verification checklist
+
+1. In **Admin → API Partners**, open the approved partner. Under **Configure production access**, select **Enabled** and choose only the operators the partner may access. Record the review with your current Admin password.
+2. Confirm the saved status and operator count. Use the partner's current production credential or issue one using **Issue or rotate production credential**. Save the credential securely when it appears. Rotation replaces the existing credential.
+3. In CRS, find a future trip with booking open for an allowed operator. Record its exact source and destination names, journey date, departure time, fare and available seat count.
+4. Open [Production Swagger](https://partner.bookmybus.pro/api/v1/live/docs/) after the Swagger update is deployed. Select **Authorize**, paste the production credential as issued, and select **Search live trips → Try it out**. Enter the CRS route and date, choose the vehicle type and click **Execute**.
+
+| Check | Expected result |
+| --- | --- |
+| Known open car trip with `vehicleType=car` | HTTP 200. The operator, trip, fare and available seats match CRS. |
+| Known open bus trip with `vehicleType=bus` | HTTP 200 with the matching bus trip. Mark this check pending if no eligible bus trip exists. |
+| Same route and date with `vehicleType=all` | HTTP 200 with all eligible bus and car trips in scope. |
+| Route and date with inventory only from a non-allowed operator | HTTP 200 with empty `data`. Check `meta.emptyReason`. |
+| Invalid journey date | HTTP 400 with `VALIDATION_ERROR` if the request reaches the API. Swagger may block invalid input before sending it. |
+| Valid query after **Authorize → Logout** | HTTP 401 with `PRODUCTION_CREDENTIAL_REQUIRED`. |
+
+Repeat the valid search from the partner's backend to verify its integration. With IP locking enabled, allow the outbound IP of each client that needs access. For failed requests, capture the HTTP status, `error.code` and `requestId`. Redact the Authorization header when sharing Swagger output or its generated curl command.
+
+The production Swagger page covers the live inventory search. Use the sandbox API for booking, holds and payment tests.
 
 ## Legacy car-only endpoint
 
