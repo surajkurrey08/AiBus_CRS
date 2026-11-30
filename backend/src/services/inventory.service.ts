@@ -340,6 +340,10 @@ export async function createBooking(
   },
   key: string,
   channel: "operator" | "customer" | "agent" | "external" = "operator",
+  confirmInTransaction?: (
+    booking: { id: string; totalPaise: number },
+    session: mongoose.ClientSession,
+  ) => Promise<void>,
 ) {
   if (!auth.permissions.includes("bookings:write"))
     fail(403, "FORBIDDEN", "Booking permission is required");
@@ -586,7 +590,6 @@ export async function createBooking(
       if (locked.modifiedCount !== 1)
         fail(409, "HOLD_EXPIRED", "Held seats are no longer available");
 
-      result = booking.toObject();
       await Audit.create(
         [
           {
@@ -609,6 +612,18 @@ export async function createBooking(
         ],
         { session },
       );
+      if (confirmInTransaction) {
+        await confirmInTransaction(
+          { id: String(booking._id), totalPaise: Number(booking.totalPaise) },
+          session,
+        );
+        result = await Booking.findOne({
+          _id: booking._id,
+          operatorId: auth.operatorId,
+        }).session(session).lean();
+      } else {
+        result = booking.toObject();
+      }
     });
   } catch (error) {
     if (
@@ -761,6 +776,8 @@ export async function cancelBookingDirect(
       ...(options?.scopeFilter || {}),
     }).session(session);
     if (!booking) fail(404, "NOT_FOUND", "Booking not found");
+    if (booking.fundingMethod === "partner_postpaid")
+      fail(409, "PARTNER_CANCELLATION_REVIEW_REQUIRED", "Partner postpaid bookings require a reviewed cancellation and a credit adjustment.");
 
     const trip: any = await Trip.findOne({
       _id: booking.tripId,

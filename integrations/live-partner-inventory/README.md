@@ -1,6 +1,16 @@
 # AIBUS live partner inventory API
 
-This production API is a **read-only CRS inventory feed**. It returns currently sellable trips and seat availability for operators that an administrator explicitly selected for the API partner. It supports buses and cars. It does not create bookings or holds, and it does not expose passenger or booking records.
+The production API returns currently sellable bus and car inventory for operators granted in Admin. Approved partners can also use postpaid booking and cancellation when Admin grants the corresponding permissions.
+
+## Postpaid booking and settlement
+
+1. In **Configure production access**, set the agreed credit limit in paise and grant the required write permissions. Booking and cancellation permissions are off by default.
+2. Find a sellable trip. Call `POST /trips/{id}/holds` with the seat numbers, then `POST /trips/{id}/quotes` with the same seats and the returned hold ID.
+3. After checkout on the partner's system, call `POST /bookings` with the trip ID, hold ID, quote ID, passenger information and a stable checkout reference. Retry an uncertain confirmation with the same body and reference. Read booking status with `GET /bookings/{id}`.
+4. Request cancellation with `POST /bookings/{id}/cancellations`. The operator reviews and approves with a current CRS cancellation quote. After approval, use the returned booking status and `checkoutRefundPaise` to reconcile the refund through the partner's checkout.
+5. After funds arrive, Admin can use **Record settlement receipt** with the booking ID, bank reference and amount in paise. Use one reference per booking receipt. A cancellation for previously received funds can create a partner payable for manual settlement.
+
+Swagger POST operations act on live CRS records. Use an agreed test trip and partner account for production verification.
 
 ## Access setup
 
@@ -76,7 +86,7 @@ Errors use `{ "error": { "code", "message", "requestId" } }` and include the `X-
 
 Repeat the valid search from the partner's backend to verify its integration. With IP locking enabled, allow the outbound IP of each client that needs access. For failed requests, capture the HTTP status, `error.code` and `requestId`. Redact the Authorization header when sharing Swagger output or its generated curl command.
 
-The production Swagger page covers the live inventory search. Use the sandbox API for booking, holds and payment tests.
+After verifying read access, use the postpaid checklist above with a designated test trip. Use the sandbox API to test gateway payments.
 
 ## Legacy car-only endpoint
 

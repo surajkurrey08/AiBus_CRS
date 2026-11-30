@@ -1,6 +1,7 @@
 import mongoose, { type ClientSession } from "mongoose";
 import { createHash, randomUUID } from "node:crypto";
 import * as M from "../models/index.js";
+import { ApiPartner } from "../models/public-api.model.js";
 import { fail, type Principal } from "../utils/core.js";
 import { agencyBookingScope, authorizeAgent } from "./agent.service.js";
 import {
@@ -419,7 +420,6 @@ export async function reviewCancellation(
   quoteId: string | undefined,
   reason: string,
 ) {
-  if (action === "Accept") testFinance(config);
   if (action === "Accept" && !mongoose.isValidObjectId(quoteId))
     fail(
       400,
@@ -490,6 +490,8 @@ export async function reviewCancellation(
         "CANCELLATION_QUOTE_EXPIRED",
         "Generate a fresh quote for the current paid booking",
       );
+    const postpaid = booking.fundingMethod === "partner_postpaid";
+    if (!postpaid) testFinance(config);
     const policy = await M.Policy.findOneAndUpdate(
       { operatorId, version: quote.policyVersion },
       { $inc: { __v: 1 } },
@@ -525,6 +527,7 @@ export async function reviewCancellation(
         .lean());
     if (
       !capture ||
+      (postpaid && payment.providerId !== "partner-postpaid") ||
       payment.amountPaise !== quote.originalPaise ||
       (payment.refundedPaise || 0) !== 0 ||
       (await M.JournalEntry.exists({ reversalOf: capture._id }).session(
@@ -591,7 +594,7 @@ export async function reviewCancellation(
         "ACCOUNTING_AMBIGUOUS",
         "Commission snapshot and original journal disagree",
       );
-    if (quote.refundPaise)
+    if (quote.refundPaise && !postpaid)
       lines.push({
         account: {
           ownerType: "Operator",
@@ -611,6 +614,43 @@ export async function reviewCancellation(
         debitPaise: 0,
         creditPaise: quote.retainedPaise,
       });
+    if (postpaid && quote.refundPaise) {
+      const receivable = {
+        ownerType: "ApiPartner" as const,
+        ownerId: String(booking.userId),
+        code: "partner-credit-receivable",
+      };
+      const account = await M.LedgerAccount.findOne({ operatorId, ...receivable, currency: "INR" }).session(session).lean();
+      if (!account) return fail(409, "PARTNER_RECEIVABLE_MISSING", "The original partner receivable is missing.");
+      const entries = await M.JournalEntry.find({
+        operatorId, bookingId: booking._id, "lines.accountId": account._id,
+      }).select("lines").session(session)
+        .lean<{ lines: { accountId: mongoose.Types.ObjectId; debitPaise: number; creditPaise: number }[] }[]>();
+      let due = 0n;
+      for (const entry of entries)
+        for (const line of entry.lines)
+          if (String(line.accountId) === String(account._id))
+            due += paise(line.debitPaise) - paise(line.creditPaise);
+      if (due < 0n || due > originalCredits)
+        return fail(409, "PARTNER_BALANCE_CONFLICT", "The booking receivable does not match the original booking amount.");
+      const unpaidAdjustment = Math.min(safeMoney(due), quote.refundPaise);
+      const partnerPayable = quote.refundPaise - unpaidAdjustment;
+      const adjusted = await ApiPartner.updateOne(
+        { _id: booking.userId, "productionAccess.postpaidOutstandingPaise": { $gte: unpaidAdjustment } },
+        { $inc: { "productionAccess.postpaidOutstandingPaise": -unpaidAdjustment, revision: 1 } },
+        { session },
+      );
+      if (!adjusted.matchedCount)
+        fail(409, "PARTNER_CREDIT_ADJUSTMENT_REQUIRED", "The partner balance cannot absorb this adjustment. Review the settlement before approving.");
+      if (unpaidAdjustment)
+        lines.push({ account: receivable, debitPaise: 0, creditPaise: unpaidAdjustment });
+      if (partnerPayable)
+        lines.push({
+          account: { ...receivable, code: "partner-cancellation-payable" },
+          debitPaise: 0,
+          creditPaise: partnerPayable,
+        });
+    }
     const trip = await M.Trip.updateOne(
       {
         _id: booking.tripId,
@@ -664,8 +704,9 @@ export async function reviewCancellation(
         bookingId: String(booking._id),
         paymentId: String(payment._id),
         actorId: auth.userId,
-        reason:
-          "Approved full cancellation; original payables reallocated to refund liability and operator retained amount",
+        reason: postpaid
+          ? "Approved partner cancellation with postpaid receivable adjustment"
+          : "Approved full cancellation; original payables reallocated to refund liability and operator retained amount",
         sourceEventId: String(quote._id),
         lines,
       },
@@ -685,7 +726,9 @@ export async function reviewCancellation(
     refund.amountPaise = quote.refundPaise;
     refund.paymentId = payment._id;
     refund.liabilityJournalId = journal._id;
-    if (quote.refundPaise) {
+    if (postpaid && quote.refundPaise) {
+      refund.status = "Partner checkout refund";
+    } else if (quote.refundPaise) {
       const intent = await createIntent(
         session,
         booking,
@@ -699,7 +742,7 @@ export async function reviewCancellation(
       refund.workflowIntentId = intent._id;
     } else refund.status = "Not due";
     booking.status = "Cancelled";
-    booking.paymentStatus = quote.refundPaise ? "Refund pending" : "Paid";
+    booking.paymentStatus = !postpaid && quote.refundPaise ? "Refund pending" : "Paid";
     await booking.save({ session });
     await refund.save({ session });
     await M.Ticket.updateOne(

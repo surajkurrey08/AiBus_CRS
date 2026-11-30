@@ -61,6 +61,9 @@ export const productionAccessInput = z
     status: z.enum(["Disabled", "Enabled", "Suspended"]),
     operatorIds: z.array(z.string().regex(/^[a-f\d]{24}$/i)).max(50),
     allowedIps: z.array(ipAddress).max(20),
+    postpaidCreditLimitPaise: z.number().int().nonnegative().safe().optional(),
+    postpaidBookingEnabled: z.boolean().optional(),
+    postpaidCancellationEnabled: z.boolean().optional(),
   })
   .strict()
   .superRefine((value, context) => {

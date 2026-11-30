@@ -193,7 +193,7 @@ export function createApp(
   app.use("/api/v1/public", publicApiRouter(config, limiter));
   const liveDocsOptions = {
     swaggerOptions: {
-      supportedSubmitMethods: ["get"],
+      supportedSubmitMethods: ["get", "post"],
       persistAuthorization: false,
       queryConfigEnabled: false,
       validatorUrl: null,

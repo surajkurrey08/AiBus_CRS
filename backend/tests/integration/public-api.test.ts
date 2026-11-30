@@ -14,7 +14,8 @@ import { MongoMemoryReplSet } from "mongodb-memory-server";
 import mongoose from "mongoose";
 import request from "supertest";
 import { createHmac, randomUUID } from "node:crypto";
-import { hashToken } from "../../src/services/auth.service.js";
+import { hashPassword, hashToken } from "../../src/services/auth.service.js";
+import { recordPartnerSettlementReceipt } from "../../src/services/live-partner-settlement.service.js";
 import * as M from "../../src/models/index.js";
 import * as P from "../../src/models/public-api.model.js";
 import { createApp } from "../../src/app.js";
@@ -42,6 +43,7 @@ import { reconcileExpiredHolds } from "../../src/jobs/booking.jobs.js";
 import { verifyLedger } from "../../src/services/ledger-integrity.service.js";
 import {
   processRefundIntent,
+  quoteCancellation,
   reviewCancellation,
 } from "../../src/services/refund-workflow.service.js";
 let mongo: MongoMemoryReplSet,
@@ -1240,6 +1242,58 @@ describe("Phase 7 public API provider", () => {
       });
     },
   );
+  it.each([false, true])("settles and cancels a live postpaid booking (full receipt: %s)", async (full) => {
+    await useCarInventory();
+    const secret = "aicar_live_" + "d".repeat(64);
+    await P.ApiPartner.updateOne({ _id: partner._id }, { $set: {
+      "productionAccess.status": "Enabled",
+      "productionAccess.operatorIds": [owner._id],
+      "productionAccess.credentialHash": hashToken(secret),
+      "productionAccess.postpaidBookingEnabled": true,
+      "productionAccess.postpaidCancellationEnabled": true,
+      "productionAccess.postpaidCreditLimitPaise": 1,
+    } });
+    const livePost = (path: string, body: object) =>
+      request(app).post("/api/v1/live" + path).set("Authorization", "Bearer " + secret).send(body);
+    const tripPath = "/trips/" + trip._id;
+    const seats = ["L1"];
+    const hold = await livePost(tripPath + "/holds", { seats }).expect(201);
+    const holdId = hold.body.data.id;
+    const quote = await livePost(tripPath + "/quotes", { seats, holdId }).expect(200);
+    const input = {
+      tripId: String(trip._id), holdId, quoteId: quote.body.data.id,
+      checkoutReference: randomUUID(),
+      passengers: [{ name: "Test passenger", seat: "L1", boarding: "Wakad", dropping: "Dadar" }],
+    };
+    await livePost("/bookings", input).expect(409);
+    expect(await M.Booking.countDocuments({ tripId: trip._id })).toBe(0);
+    await P.ApiPartner.updateOne({ _id: partner._id }, { $set: { "productionAccess.postpaidCreditLimitPaise": 1000000 } });
+    const booking = (await livePost("/bookings", input).expect(201)).body.data;
+    expect(booking.status).toBe("Confirmed");
+    expect((await livePost("/bookings", input).expect(201)).body.data.id).toBe(booking.id);
+
+    const password = "Test-postpaid-password";
+    const admin = await M.User.create({ name: "Receipt Admin", email: "postpaid@example.test", role: "super_admin", passwordHash: await hashPassword(password) });
+    const receipt = {
+      bookingId: booking.id, amountPaise: full ? booking.totalPaise : booking.totalPaise - 1,
+      bankReference: randomUUID(), password, reason: "Verified test receipt",
+    };
+    const adminAuth = { role: "super_admin" as const, userId: String(admin._id), sessionId: "fixture", permissions: ["platform:partners:write" as const] };
+    const recorded = await recordPartnerSettlementReceipt(adminAuth, String(partner._id), receipt);
+    expect(await recordPartnerSettlementReceipt(adminAuth, String(partner._id), receipt)).toEqual(recorded);
+    const cancellation = (await livePost(`/bookings/${booking.id}/cancellations`, { reason: "Customer requested cancellation" }).expect(202)).body.data;
+    const reviewer = { operatorId: String(owner._id), userId: String(owner._id), sessionId: "fixture", role: "operator_staff" as const, permissions: ["finance:manage" as const, "refunds:write" as const] };
+    const cancelQuote = await quoteCancellation(reviewer, booking.id);
+    await reviewCancellation(config, reviewer, cancellation.id, "Accept", String(cancelQuote._id), "Approved fixture cancellation");
+    expect((await M.Booking.findById(booking.id).lean())?.status).toBe("Cancelled");
+    expect(await M.RefundIntent.exists({ bookingId: booking.id })).toBeNull();
+    expect((await P.ApiPartner.findById(partner._id).lean())?.productionAccess.postpaidOutstandingPaise).toBe(0);
+    const account = await M.LedgerAccount.findOne({ ownerId: String(partner._id), code: "partner-cancellation-payable" }).lean();
+    const adjustment = await M.JournalEntry.findOne({ bookingId: booking.id, kind: "Cancellation adjustment" }).lean();
+    expect(adjustment?.lines).toEqual(expect.arrayContaining([
+      expect.objectContaining({ accountId: account?._id, creditPaise: cancelQuote.refundPaise - (full ? 0 : 1) }),
+    ]));
+  });
   it("does not treat an API partner as an operator agent or expose internal routes", async () => {
     expect(await M.SalesPartner.countDocuments()).toBe(0);
     expect(

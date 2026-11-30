@@ -1,6 +1,7 @@
 import mongoose, { type ClientSession } from "mongoose";
 import { createHash } from "node:crypto";
 import * as M from "../models/index.js";
+import { ApiPartner } from "../models/public-api.model.js";
 import { fail } from "../utils/errors.js";
 
 export type AccountSpec = {
@@ -42,6 +43,9 @@ const chart: Record<string, { owner: string; type: string }> = {
   "test-funds-clearing": { owner: "Operator", type: "Asset" },
   "agency-prepaid": { owner: "Agent", type: "Liability" },
   "agency-credit-receivable": { owner: "Agent", type: "Asset" },
+  "partner-credit-receivable": { owner: "ApiPartner", type: "Asset" },
+  "partner-cancellation-payable": { owner: "ApiPartner", type: "Liability" },
+  "partner-bank-clearing": { owner: "Platform", type: "Asset" },
   "customer-refunds-payable": { owner: "Operator", type: "Liability" },
   "operator-cancellation-payable": { owner: "Operator", type: "Liability" },
 };
@@ -117,8 +121,7 @@ function normalize(input: JournalInput) {
       const definition = chart[line.account.code];
       if (
         !definition ||
-        definition.owner !== line.account.ownerType ||
-        line.account.ownerType === "ApiPartner"
+        definition.owner !== line.account.ownerType
       )
         fail(
           400,
@@ -297,6 +300,18 @@ export async function postJournalInTransaction(
   const lines: { accountId: any; debitPaise: number; creditPaise: number }[] =
     [];
   for (const line of n.lines) {
+    if (
+      line.account.ownerType === "ApiPartner" &&
+      (!n.bookingId ||
+        !(await ApiPartner.exists({ _id: line.account.ownerId }).session(session)) ||
+        !(await M.Booking.exists({
+          _id: n.bookingId,
+          operatorId: n.operatorId,
+          userId: line.account.ownerId,
+          source: "external",
+        }).session(session)))
+    )
+      fail(403, "LEDGER_OWNER", "Partner receivable requires a booking owned by that partner in this operator partition");
     if (
       line.account.ownerType === "Agent" &&
       !(await M.SalesPartner.exists({
