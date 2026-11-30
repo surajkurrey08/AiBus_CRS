@@ -16,6 +16,7 @@ import {
   createBooking,
 } from "./inventory.service.js";
 import { fail } from "../utils/core.js";
+import { readPublishedCarInventory } from "./car-inventory-preview.service.js";
 const hash = (v: unknown) =>
   createHash("sha256").update(JSON.stringify(v)).digest("hex");
 export async function publicHold(
@@ -23,9 +24,12 @@ export async function publicHold(
   tripId: string,
   seats: string[],
   key: string,
+  options: { carOnly?: boolean } = {},
 ) {
-  const { trip, auth } = await authorizedTrip(identity, tripId),
-    command = await partnerCommand(
+  const { trip, auth } = await authorizedTrip(identity, tripId);
+  if (options.carOnly)
+    await readPublishedCarInventory(String(trip.operatorId), String(trip._id));
+  const command = await partnerCommand(
       identity,
       key,
       "hold",
@@ -140,6 +144,7 @@ export async function createPublicBooking(
     contact?: any;
   },
   key: string,
+  options: { carOnly?: boolean } = {},
 ) {
   const command = await partnerCommand(identity, key, "booking", hash(input));
   const prior = await P.PartnerBookingReference.findOne({
@@ -170,6 +175,8 @@ export async function createPublicBooking(
   }
   const { trip, auth } = await authorizedTrip(identity, input.tripId),
     quoteId = await internalResource("quote", input.quoteId);
+  if (options.carOnly)
+    await readPublishedCarInventory(String(trip.operatorId), String(trip._id));
   await P.PartnerBookingReference.updateOne(
     { publicId: command.resourceId, partnerId: identity.partnerId },
     {

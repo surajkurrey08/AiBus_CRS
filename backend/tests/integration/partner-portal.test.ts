@@ -10,7 +10,7 @@ import * as M from "../../src/models/index.js";
 import * as P from "../../src/models/public-api.model.js";
 import { createApp } from "../../src/app.js";
 import { readConfig } from "../../src/config/env.js";
-import { hashPassword, signAccess } from "../../src/services/auth.service.js";
+import { hashPassword, hashToken, signAccess } from "../../src/services/auth.service.js";
 import {
   publicId,
   publicScopes,
@@ -771,9 +771,103 @@ describe("Phase 8 partner platform boundaries", () => {
   });
   it("blocks partner sessions from platform, operator and agent management", async () => {
     expect((await get("/platform/api-partners")).status).toBe(403);
+    expect((await get("/platform/api-partners/production-operators")).status).toBe(403);
     expect((await get("/operator/buses")).status).toBe(403);
     expect((await get("/agent/overview")).status).toBe(403);
     expect((await get("/partner/overview", adminToken)).status).toBe(403);
+  });
+  it("enables a reviewed partner allowlist, issues a live key once, and revokes it when disabled", async () => {
+    const operator = await M.Operator.create({
+      company: "Live CRS Operator",
+      email: "live-operator@portal.test",
+      status: "approved",
+    });
+    await P.ApiPartner.updateOne(
+      { _id: partner._id },
+      { $set: { status: "Active", onboardingStatus: "Approved" } },
+    );
+    const platformPost = (action: string, body: any) =>
+      request(app)
+        .post(`/api/v1/platform/api-partners/${partner._id}/${action}`)
+        .set("Authorization", "Bearer " + adminToken)
+        .set("Origin", "http://127.0.0.1:5174")
+        .set("X-Aibus-Client", "admin")
+        .send(body);
+
+    const enabled = await platformPost(
+      "production-access",
+      reviewed({
+        status: "Enabled",
+        operatorIds: [String(operator._id)],
+        allowedIps: [],
+      }),
+    );
+    expect(enabled.status).toBe(200);
+    expect(enabled.body.data).toMatchObject({
+      status: "Enabled",
+      operatorIds: [String(operator._id)],
+    });
+
+    const issued = await platformPost("production-credential", reviewed());
+    expect(issued.status).toBe(200);
+    expect(issued.body.data.credential).toMatch(/^aicar_live_[a-f\d]{64}$/);
+    expect(issued.body.data.environment).toBe("Production");
+    const saved = await P.ApiPartner.findById(partner._id)
+      .select("+productionAccess.credentialHash")
+      .lean();
+    expect(saved?.productionAccess.credentialHash).toBe(
+      hashToken(issued.body.data.credential),
+    );
+
+    const disabled = await platformPost(
+      "production-access",
+      reviewed({
+        status: "Disabled",
+        operatorIds: [String(operator._id)],
+        allowedIps: [],
+      }),
+    );
+    expect(disabled.status).toBe(200);
+    const revoked = await P.ApiPartner.findById(partner._id)
+      .select("+productionAccess.credentialHash")
+      .lean();
+    expect(revoked?.productionAccess.credentialHash).toBeUndefined();
+    expect(revoked?.productionAccess.credentialIssuedAt).toBeUndefined();
+  });
+  it("loads approved operator choices for the reviewed production access flow", async () => {
+    const eligible = await M.Operator.create({
+      company: "Eligible CRS Operator",
+      email: "eligible@portal.test",
+      status: "approved",
+    });
+    await M.Operator.create({
+      company: "Sales Blocked CRS Operator",
+      email: "blocked@portal.test",
+      status: "approved",
+      salesBlocked: true,
+    });
+    await M.Operator.create({
+      company: "Pending CRS Operator",
+      email: "pending@portal.test",
+      status: "pending",
+    });
+    const result = await get(
+      "/platform/api-partners/production-operators?limit=100&page=1",
+      adminToken,
+    );
+    expect(result.status).toBe(200);
+    expect(result.body.data).toEqual([
+      expect.objectContaining({
+        _id: String(eligible._id),
+        company: "Eligible CRS Operator",
+        salesBlocked: false,
+      }),
+      expect.objectContaining({
+        company: "Sales Blocked CRS Operator",
+        salesBlocked: true,
+      }),
+    ]);
+    expect(result.body.meta.total).toBe(2);
   });
   it("enforces partner-cookie origin protection", async () => {
     expect(

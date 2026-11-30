@@ -140,7 +140,7 @@ Earlier attempts exposed fixture omissions, a wrong navigation locator, the CSV 
 
 ## Phase 8 extension
 
-The separate Partner web workspace and Super Admin API Partners controls now provide reviewed sandbox onboarding and one-time credential issuance. Earlier CLI-only provisioning descriptions above refer to Phase 7. Public machine authentication and booking contracts remain unchanged. See PARTNER-PLATFORM-PHASE8.md and integrations/partner-portal/README.md for the separate web-session contracts. Production access remains disabled.
+The separate Partner web workspace and Super Admin API Partners controls now provide reviewed sandbox onboarding and one-time credential issuance. Earlier CLI-only provisioning descriptions above refer to Phase 7. Public machine authentication and booking contracts remain unchanged. See PARTNER-PLATFORM-PHASE8.md and integrations/partner-portal/README.md for the separate web-session contracts. Production booking/payment access remains disabled; the separately reviewed read-only production inventory feed is documented in ../integrations/live-partner-inventory/README.md.
 
 ## 20 November integration-test payment extension
 

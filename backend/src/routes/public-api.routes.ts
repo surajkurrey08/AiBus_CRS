@@ -42,6 +42,7 @@ import {
 import { razorpayEnabled } from "../integrations/razorpay.js";
 import { createHash } from "node:crypto";
 import { publicApiSpec } from "../docs/public-api.openapi.js";
+import { searchPartnerCarInventory } from "../services/car-inventory-preview.service.js";
 const pid = z.string().regex(/^[a-z]+_[A-Za-z0-9_-]{16,100}$/),
   requestKey = z
     .string()
@@ -177,6 +178,18 @@ export function publicApiRouter(config: Config, limiter: Limiter) {
           total: cities.length,
         },
       });
+    }),
+  );
+  router.get(
+    "/cars/trips/search",
+    asyncRoute(async (req, res) => {
+      const identity = auth(req, "inventory:read");
+      const city = z.string().trim().min(1).max(100);
+      const query = z.object({ source: city, destination: city, journeyDate: dateOnly, page, limit })
+        .strict().parse(req.query);
+      const result = await searchPartnerCarInventory(identity, query);
+      res.set("Cache-Control", "no-store");
+      ok(res, result.data, { page: query.page, limit: query.limit, total: result.total });
     }),
   );
   router.get(
@@ -321,6 +334,22 @@ export function publicApiRouter(config: Config, limiter: Limiter) {
     }),
   );
   router.post(
+    "/cars/trips/:id/holds",
+    asyncRoute(async (req, res) => {
+      const identity = auth(req, "holds:write");
+      const input = z.object({ seats: seatList }).strict().parse(req.body);
+      const hold = await publicHold(
+        identity,
+        pid.parse(req.params.id),
+        input.seats,
+        requestKey.parse(req.get("Idempotency-Key")),
+        { carOnly: true },
+      );
+      res.set("Cache-Control", "no-store");
+      ok(res, hold, undefined, 201);
+    }),
+  );
+  router.post(
     "/trips/:id/holds",
     asyncRoute(async (req, res) => {
       if (process.env.ENABLE_LEGACY_BUS_SELLING !== "true") {
@@ -346,9 +375,10 @@ export function publicApiRouter(config: Config, limiter: Limiter) {
     }),
   );
   router.post(
-    "/bookings",
+    ["/bookings", "/cars/bookings"],
     asyncRoute(async (req, res) => {
-      if (process.env.ENABLE_LEGACY_BUS_SELLING !== "true") {
+      const carOnly = req.path.toLowerCase().startsWith("/cars/");
+      if (!carOnly && process.env.ENABLE_LEGACY_BUS_SELLING !== "true") {
         fail(
           410,
           "BUS_CRS_RETIRED",
@@ -376,16 +406,27 @@ export function publicApiRouter(config: Config, limiter: Limiter) {
           auth(req, "bookings:write"),
           input,
           requestKey.parse(req.get("Idempotency-Key")),
+          { carOnly },
         ),
         undefined,
         201,
       );
     }),
   );
+  async function requireCarBooking(booking: { tripId: unknown; operatorId: unknown }) {
+    const trip = await M.Trip.findOne({
+      _id: booking.tripId,
+      operatorId: booking.operatorId,
+      carId: { $type: "objectId" },
+    }).select("carId vehicleCategory").lean();
+    if (!trip || ["Bus", "Mini Bus"].includes(String(trip.vehicleCategory)))
+      fail(404, "BOOKING_NOT_FOUND", "Car booking not found");
+  }
   router.post(
-    "/bookings/:id/payment",
+    ["/bookings/:id/payment", "/cars/bookings/:id/payment"],
     asyncRoute(async (req, res) => {
-      if (process.env.ENABLE_LEGACY_BUS_SELLING !== "true") {
+      const carOnly = req.path.toLowerCase().startsWith("/cars/");
+      if (!carOnly && process.env.ENABLE_LEGACY_BUS_SELLING !== "true") {
         fail(
           410,
           "BUS_CRS_RETIRED",
@@ -397,6 +438,7 @@ export function publicApiRouter(config: Config, limiter: Limiter) {
         id = pid.parse(req.params.id),
         key = requestKey.parse(req.get("Idempotency-Key")),
         { auth: principal, booking } = await ownedPublicBooking(identity, id);
+      if (carOnly) await requireCarBooking(booking);
       await partnerCommand(
         identity,
         key,
@@ -410,9 +452,10 @@ export function publicApiRouter(config: Config, limiter: Limiter) {
     }),
   );
   router.post(
-    "/bookings/:id/payment/verify",
+    ["/bookings/:id/payment/verify", "/cars/bookings/:id/payment/verify"],
     asyncRoute(async (req, res) => {
-      if (process.env.ENABLE_LEGACY_BUS_SELLING !== "true") {
+      const carOnly = req.path.toLowerCase().startsWith("/cars/");
+      if (!carOnly && process.env.ENABLE_LEGACY_BUS_SELLING !== "true") {
         fail(
           410,
           "BUS_CRS_RETIRED",
@@ -431,6 +474,7 @@ export function publicApiRouter(config: Config, limiter: Limiter) {
         id = pid.parse(req.params.id),
         key = requestKey.parse(req.get("Idempotency-Key")),
         { auth: principal, booking } = await ownedPublicBooking(identity, id);
+      if (carOnly) await requireCarBooking(booking);
       await partnerCommand(
         identity,
         key,

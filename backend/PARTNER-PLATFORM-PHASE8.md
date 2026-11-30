@@ -139,7 +139,7 @@ Legacy Phase 7 machine partners are supported without a silent backfill. No exis
 
 ## 21. Intentionally disabled capabilities
 
-Production partner credentials and production API execution; live ticket issuance; real partner wallet/funding; unsupported rescheduling; real refund/payout execution; automatic real-money reconciliation; MFA enrollment; emailed team invitations; automatic KYC/company verification; a replacement external Travel Agent Dashboard.
+Production booking/payment API execution (the separately reviewed read-only bus/car inventory feed is documented in ../integrations/live-partner-inventory/README.md); live ticket issuance; real partner wallet/funding; unsupported rescheduling; real refund/payout execution; automatic real-money reconciliation; MFA enrollment; emailed team invitations; automatic KYC/company verification; a replacement external Travel Agent Dashboard.
 
 Sandbox authorization is a finite server-provisioned simulation. The portal cannot self-fund or turn a payment claim into confirmation. Existing ordinary CRS modules retain their own previous behavior.
 

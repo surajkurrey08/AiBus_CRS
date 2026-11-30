@@ -1,11 +1,20 @@
 import { inspectTripIntegrity } from "../../src/services/operations-integrity.service.js";
 import { inspectPublicReadiness } from "../../src/services/public-readiness.service.js";
-import { beforeAll, afterAll, beforeEach, describe, it, expect, vi } from "vitest";
+import {
+  beforeAll,
+  afterAll,
+  beforeEach,
+  describe,
+  it,
+  expect,
+  vi,
+} from "vitest";
 import jwt from "jsonwebtoken";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import mongoose from "mongoose";
 import request from "supertest";
 import { createHmac, randomUUID } from "node:crypto";
+import { hashToken } from "../../src/services/auth.service.js";
 import * as M from "../../src/models/index.js";
 import * as P from "../../src/models/public-api.model.js";
 import { createApp } from "../../src/app.js";
@@ -295,9 +304,14 @@ async function withRazorpayMock<T>(
     globalThis.fetch = previousFetch;
   }
 }
-async function pending(seat = "L1", key = randomUUID(), auth = token) {
+async function pending(
+  seat = "L1",
+  key = randomUUID(),
+  auth = token,
+  prefix = "",
+) {
   const held = await post(
-    `/trips/${publicTripId}/holds`,
+    `${prefix}/trips/${publicTripId}/holds`,
     { seats: [seat] },
     randomUUID(),
     auth,
@@ -322,15 +336,15 @@ async function pending(seat = "L1", key = randomUUID(), auth = token) {
       { name: "PRIVATE Passenger", seat, boarding: "Wakad", dropping: "Dadar" },
     ],
   };
-  const created = await post("/bookings", body, key, auth);
+  const created = await post(`${prefix}/bookings`, body, key, auth);
   expect(created.status).toBe(201);
   return { booking: created.body.data, body, key, holdId: held.body.data.id };
 }
-async function confirmed(seat = "L1", auth = token) {
-  const result = await pending(seat, randomUUID(), auth);
+async function confirmed(seat = "L1", auth = token, prefix = "") {
+  const result = await pending(seat, randomUUID(), auth, prefix);
   return withRazorpayMock(result.booking.totalPaise, async (ids) => {
     const order = await paymentPost(
-      `/bookings/${result.booking.id}/payment`,
+      `${prefix}/bookings/${result.booking.id}/payment`,
       {},
       randomUUID(),
       auth,
@@ -345,7 +359,7 @@ async function confirmed(seat = "L1", auth = token) {
       .update(`${ids.orderId}|${ids.paymentId}`)
       .digest("hex");
     const response = await paymentPost(
-      `/bookings/${result.booking.id}/payment/verify`,
+      `${prefix}/bookings/${result.booking.id}/payment/verify`,
       {
         razorpay_order_id: ids.orderId,
         razorpay_payment_id: ids.paymentId,
@@ -358,7 +372,238 @@ async function confirmed(seat = "L1", auth = token) {
     return { ...result, booking: response.body.data };
   });
 }
+async function useCarInventory() {
+  const car = await M.Car.create({
+    operatorId: owner._id,
+    registration: "MH12CAR1",
+    registrationNumber: "MH12CAR1",
+    make: "Demo",
+    model: "Sedan",
+    totalPhysicalSeats: 5,
+    bookablePassengerCapacity: 4,
+  });
+  await M.Trip.updateOne(
+    { _id: trip._id },
+    { $set: { carId: car._id }, $unset: { busId: 1 } },
+  );
+}
 describe("Phase 7 public API provider", () => {
+  it("shares car inventory between partner search, operator holds and partner payment", async () => {
+    await useCarInventory();
+    await P.PartnerInventoryGrant.deleteOne({ partnerId: other._id });
+    vi.stubEnv("ENABLE_LEGACY_BUS_SELLING", "false");
+    try {
+      const search =
+        "/cars/trips/search?source=Pune&destination=Mumbai&journeyDate=2030-11-20";
+      expect((await get(search)).body.data).toEqual([
+        expect.objectContaining({ id: publicTripId, availableSeatsCount: 3 }),
+      ]);
+      expect((await get(search, otherToken)).body.data).toEqual([]);
+
+      const principal = partnerPrincipal(
+        { partnerId: String(other._id) } as any,
+        String(owner._id),
+      );
+      const [counter, partnerHold] = await Promise.allSettled([
+        createHold(principal, String(trip._id), ["L2"]),
+        post(`/cars/trips/${publicTripId}/holds`, { seats: ["L2"] }),
+      ]);
+      expect(partnerHold.status).toBe("fulfilled");
+      if (partnerHold.status === "fulfilled")
+        expect(partnerHold.value.status).toBe(
+          counter.status === "fulfilled" ? 409 : 201,
+        );
+      expect(
+        await M.Hold.countDocuments({ tripId: trip._id, seats: "L2" }),
+      ).toBe(1);
+
+      const result = await confirmed("L1", token, "/cars");
+      expect(result.booking.status).toBe("Confirmed");
+      const retry = await post("/cars/bookings", result.body, result.key);
+      expect(retry.body.data.id).toBe(result.booking.id);
+      expect(await M.Booking.countDocuments({ tripId: trip._id })).toBe(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("serves current bus and car inventory only for the production operator allowlist", async () => {
+    await useCarInventory();
+    const bus = await M.Bus.create({
+      operatorId: owner._id,
+      registration: "MH12LIVEBUS",
+      name: "Live bus",
+      type: "AC Sleeper",
+      capacity: 3,
+    });
+    const busTrip = await M.Trip.create({
+      operatorId: owner._id,
+      busId: bus._id,
+      routeId: trip.routeId,
+      journeyDate: "2030-11-20",
+      departureAt: new Date("2030-11-20T21:00:00+05:30"),
+      arrivalAt: new Date("2030-11-21T00:00:00+05:30"),
+      seats: ["L1", "L2", "U1"].map((number, column) => ({
+        number,
+        column,
+        row: 0,
+        deck: number === "U1" ? "upper" : "lower",
+        category: "sleeper",
+        farePaise: 120000,
+        state: "available",
+      })),
+    });
+    const otherOperator = await M.Operator.create({
+      company: "Not Allowed Operator",
+      email: "not-allowed@fixture.test",
+      status: "approved",
+    });
+    const otherRoute = await M.Route.create({
+      operatorId: otherOperator._id,
+      source: "Pune",
+      destination: "Mumbai",
+      boarding: [{ name: "Other Wakad" }],
+      dropping: [{ name: "Other Dadar" }],
+      departure: "20:00",
+      arrival: "23:00",
+      durationMinutes: 180,
+    });
+    const otherBus = await M.Bus.create({
+      operatorId: otherOperator._id,
+      registration: "MH12NOACCESS",
+      name: "Out of scope bus",
+      type: "AC Sleeper",
+      capacity: 3,
+    });
+    await M.Trip.create({
+      operatorId: otherOperator._id,
+      busId: otherBus._id,
+      routeId: otherRoute._id,
+      journeyDate: "2030-11-20",
+      departureAt: new Date("2030-11-20T22:00:00+05:30"),
+      seats: [
+        {
+          number: "L1",
+          row: 0,
+          column: 0,
+          farePaise: 90000,
+          state: "available",
+        },
+      ],
+    });
+    const liveToken = "aicar_live_" + "a".repeat(64);
+    await P.ApiPartner.updateOne(
+      { _id: partner._id },
+      {
+        $set: {
+          "productionAccess.status": "Enabled",
+          "productionAccess.operatorIds": [owner._id],
+          "productionAccess.allowedIps": [],
+          "productionAccess.credentialHash": hashToken(liveToken),
+        },
+      },
+    );
+    const liveApp = createApp(
+      {
+        ...config,
+        PUBLIC_API_SANDBOX: false,
+      },
+      { check: async () => true },
+    );
+    const search =
+      "/api/v1/live/trips/search?source=Pune&destination=Mumbai&journeyDate=2030-11-20";
+    const liveSearch = () =>
+      request(liveApp)
+        .get(search)
+        .set("Authorization", "Bearer " + liveToken);
+    const missingCredential = await request(liveApp).get(search).expect(401);
+    expect(missingCredential.body.error).toMatchObject({
+      code: "PRODUCTION_CREDENTIAL_REQUIRED",
+    });
+    const sandboxCredential = await request(liveApp)
+      .get(search)
+      .set("Authorization", "Bearer " + token)
+      .expect(401);
+    expect(sandboxCredential.body.error).toMatchObject({
+      code: "PRODUCTION_CREDENTIAL_FORMAT",
+    });
+    const initial = await liveSearch().expect(200);
+    expect(initial.body.data.map((item: any) => item.vehicleType)).toEqual([
+      "car",
+      "bus",
+    ]);
+    expect(initial.body.data.map((item: any) => item.id)).toEqual([
+      String(trip._id),
+      String(busTrip._id),
+    ]);
+    expect(initial.body.data[0]).toEqual(
+      expect.objectContaining({ id: String(trip._id), availableSeatsCount: 3 }),
+    );
+    expect(initial.body.data[0]).not.toHaveProperty("registration");
+    expect(
+      initial.body.data.some(
+        (item: any) => item.operator.name === "Not Allowed Operator",
+      ),
+    ).toBe(false);
+    expect(initial.body.meta.total).toBe(2);
+    const carOnly = await request(liveApp)
+      .get(
+        "/api/v1/live-car/trips/search?source=Pune&destination=Mumbai&journeyDate=2030-11-20",
+      )
+      .set("Authorization", "Bearer " + liveToken)
+      .expect(200);
+    expect(carOnly.body.data.map((item: any) => item.vehicleType)).toEqual([
+      "car",
+    ]);
+    await P.ApiPartner.updateOne(
+      { _id: partner._id },
+      { $set: { "productionAccess.allowedIps": ["203.0.113.10"] } },
+    );
+    const ipRejected = await liveSearch().expect(403);
+    expect(ipRejected.body.error).toMatchObject({
+      code: "PRODUCTION_IP_NOT_ALLOWED",
+    });
+    await P.ApiPartner.updateOne(
+      { _id: partner._id },
+      { $set: { "productionAccess.allowedIps": [] } },
+    );
+    const throttledApp = createApp(
+      { ...config, PUBLIC_API_SANDBOX: false },
+      {
+        check: async (key) => !key.startsWith("live-partner-inventory:"),
+      },
+    );
+    const throttled = await request(throttledApp)
+      .get(search)
+      .set("Authorization", "Bearer " + liveToken)
+      .expect(429);
+    expect(throttled.body.error).toMatchObject({
+      code: "PRODUCTION_PARTNER_RATE_LIMIT",
+    });
+    await M.Trip.updateOne(
+      { _id: trip._id, "seats.number": "L1" },
+      {
+        $set: { "seats.$.state": "blocked" },
+      },
+    );
+    expect(
+      (await liveSearch().expect(200)).body.data[0].availableSeatsCount,
+    ).toBe(2);
+    await M.Trip.updateOne({ _id: trip._id }, { $set: { bookingOpen: false } });
+    await M.Trip.updateOne(
+      { _id: busTrip._id },
+      { $set: { bookingOpen: false } },
+    );
+    const closed = await liveSearch().expect(200);
+    expect(closed.body.data).toEqual([]);
+    expect(closed.body.meta.emptyReason).toBe("NO_PUBLISHED_TRIPS_MATCH");
+    const invalidCredential = await request(liveApp)
+      .get(search)
+      .set("Authorization", "Bearer " + "aicar_live_" + "b".repeat(64))
+      .expect(401);
+    expect(invalidCredential.body.error).toMatchObject({
+      code: "PRODUCTION_ACCESS_UNAVAILABLE",
+    });
+  });
   it("allows own-app and external-app bookings while isolating tickets, recovery and occupied seats", async () => {
     const own = await confirmed("L1", token);
     const external = await confirmed("L2", otherToken);
@@ -904,73 +1149,97 @@ describe("Phase 7 public API provider", () => {
     expect(status.body.data.refund.completed).toBe(false);
     expect(status.body.data.liveRefunds).toBe(false);
   });
-  it("reports the existing operator-approved Razorpay Test refund lifecycle", async () => {
-    const { booking } = await pending();
-    await withRazorpayMock(booking.totalPaise, async (ids) => {
-      expect(
-        (await paymentPost(`/bookings/${booking.id}/payment`, {})).status,
-      ).toBe(200);
-      const signature = createHmac("sha256", paymentConfig.RAZORPAY_KEY_SECRET!)
-        .update(`${ids.orderId}|${ids.paymentId}`)
-        .digest("hex");
-      expect(
-        (
-          await paymentPost(`/bookings/${booking.id}/payment/verify`, {
-            razorpay_order_id: ids.orderId,
-            razorpay_payment_id: ids.paymentId,
-            razorpay_signature: signature,
-          })
-        ).body.data.status,
-      ).toBe("Confirmed");
-      const quote = await post(`/bookings/${booking.id}/cancellation-quotes`),
-        cancellationRequest = await post(
-          `/bookings/${booking.id}/cancellations`,
+  it.each(["bus", "car"])(
+    "reports the operator-approved Razorpay Test refund lifecycle for %s",
+    async (vehicle) => {
+      const prefix = vehicle === "car" ? "/cars" : "";
+      if (prefix) await useCarInventory();
+      const { booking } = await pending("L1", randomUUID(), token, prefix);
+      await withRazorpayMock(booking.totalPaise, async (ids) => {
+        expect(
+          (await paymentPost(`${prefix}/bookings/${booking.id}/payment`, {}))
+            .status,
+        ).toBe(200);
+        const signature = createHmac(
+          "sha256",
+          paymentConfig.RAZORPAY_KEY_SECRET!,
+        )
+          .update(`${ids.orderId}|${ids.paymentId}`)
+          .digest("hex");
+        expect(
+          (
+            await paymentPost(
+              `${prefix}/bookings/${booking.id}/payment/verify`,
+              {
+                razorpay_order_id: ids.orderId,
+                razorpay_payment_id: ids.paymentId,
+                razorpay_signature: signature,
+              },
+            )
+          ).body.data.status,
+        ).toBe("Confirmed");
+        const quote = await post(`/bookings/${booking.id}/cancellation-quotes`),
+          cancellationRequest = await post(
+            `/bookings/${booking.id}/cancellations`,
+            {
+              quoteId: quote.body.data.id,
+              reason: "Test customer cancellation request",
+            },
+          ),
+          cancellation = await M.Cancellation.findOne({
+            bookingId: (
+              await P.PartnerBookingReference.findOne({
+                publicId: booking.id,
+              })
+            )?.bookingId,
+          }).lean(),
+          quoteMapping = await P.PublicResource.findOne({
+            publicId: quote.body.data.id,
+            kind: "cquote",
+          }).lean();
+        expect(cancellationRequest.status).toBe(200);
+        expect(cancellation?.status).toBe("Requested");
+        expect(
+          await M.Trip.exists({
+            _id: trip._id,
+            seats: { $elemMatch: { number: "L1", state: "booked" } },
+          }),
+        ).toBeTruthy();
+        expect(quoteMapping).toBeTruthy();
+        await reviewCancellation(
+          paymentConfig,
           {
-            quoteId: quote.body.data.id,
-            reason: "Test customer cancellation request",
+            operatorId: String(owner._id),
+            userId: String(owner._id),
+            role: "operator_staff",
+            permissions: ["finance:manage", "refunds:write"],
           },
-        ),
-        cancellation = await M.Cancellation.findOne({
-          bookingId: (
-            await P.PartnerBookingReference.findOne({
-              publicId: booking.id,
-            })
-          )?.bookingId,
-        }).lean(),
-        quoteMapping = await P.PublicResource.findOne({
-          publicId: quote.body.data.id,
-          kind: "cquote",
+          String(cancellation!._id),
+          "Accept",
+          quoteMapping!.internalKey,
+          "Approved test cancellation",
+        );
+        const intent = await M.RefundIntent.findOne({
+          bookingId: cancellation!.bookingId,
         }).lean();
-      expect(cancellationRequest.status).toBe(200);
-      expect(cancellation?.status).toBe("Requested");
-      expect(quoteMapping).toBeTruthy();
-      await reviewCancellation(
-        paymentConfig,
-        {
-          operatorId: String(owner._id),
-          userId: String(owner._id),
-          role: "operator_staff",
-          permissions: ["finance:manage", "refunds:write"],
-        },
-        String(cancellation!._id),
-        "Accept",
-        quoteMapping!.internalKey,
-        "Approved test cancellation",
-      );
-      const intent = await M.RefundIntent.findOne({
-        bookingId: cancellation!.bookingId,
-      }).lean();
-      expect(intent).toBeTruthy();
-      await processRefundIntent(paymentConfig, String(intent!._id));
-      const status = await get(`/bookings/${booking.id}/refund`);
-      expect(status.body.data).toMatchObject({
-        bookingStatus: "Cancelled",
-        paymentStatus: "Refunded",
-        refund: { status: "Refunded", completed: true },
+        expect(intent).toBeTruthy();
+        await processRefundIntent(paymentConfig, String(intent!._id));
+        const status = await get(`/bookings/${booking.id}/refund`);
+        expect(status.body.data).toMatchObject({
+          bookingStatus: "Cancelled",
+          paymentStatus: "Refunded",
+          refund: { status: "Refunded", completed: true },
+        });
+        expect(status.body.data.intents[0].status).toBe("Processed");
+        expect(
+          await M.Trip.exists({
+            _id: trip._id,
+            seats: { $elemMatch: { number: "L1", state: "available" } },
+          }),
+        ).toBeTruthy();
       });
-      expect(status.body.data.intents[0].status).toBe("Processed");
-    });
-  });
+    },
+  );
   it("does not treat an API partner as an operator agent or expose internal routes", async () => {
     expect(await M.SalesPartner.countDocuments()).toBe(0);
     expect(

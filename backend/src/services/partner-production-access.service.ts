@@ -2,7 +2,10 @@ import { randomBytes } from "node:crypto";
 import * as M from "../models/index.js";
 import * as P from "../models/public-api.model.js";
 import { fail, type Principal } from "../utils/core.js";
-import { platformAudit, verifyPlatformAction } from "./platform-admin.service.js";
+import {
+  platformAudit,
+  verifyPlatformAction,
+} from "./platform-admin.service.js";
 import { platformPermit } from "./platform-read.service.js";
 import { hashToken } from "./auth.service.js";
 
@@ -22,27 +25,77 @@ export async function configurePartnerProductionAccess(
   const partner: any = await P.ApiPartner.findById(partnerId);
   if (!partner) fail(404, "NOT_FOUND", "Partner not found");
   if (partner.onboardingStatus !== "Approved" || partner.status !== "Active")
-    fail(409, "PARTNER_NOT_APPROVED", "Approve the partner before changing production access");
+    fail(
+      409,
+      "PARTNER_NOT_APPROVED",
+      "Approve the partner before changing production access",
+    );
+  if (input.status === "Enabled" && !input.operatorIds.length)
+    fail(
+      400,
+      "PRODUCTION_OPERATOR_SCOPE_EMPTY",
+      "Select at least one approved operator before enabling production access.",
+    );
 
-  const operators = input.operatorIds.length
-    ? await M.Operator.countDocuments({
-        _id: { $in: input.operatorIds },
-        status: "approved",
-        salesBlocked: { $ne: true },
-      })
-    : 0;
-  if (operators !== input.operatorIds.length)
-    fail(400, "INVALID_OPERATOR", "Every selected operator must be approved and open for sales");
+  const operators =
+    input.status === "Enabled" && input.operatorIds.length
+      ? await M.Operator.countDocuments({
+          _id: { $in: input.operatorIds },
+          status: "approved",
+          salesBlocked: { $ne: true },
+        })
+      : 0;
+  if (
+    input.status === "Enabled" &&
+    operators !== new Set(input.operatorIds).size
+  )
+    fail(
+      400,
+      "INVALID_OPERATOR",
+      "Production access can be enabled only for unique operators that are approved and open for sales. Refresh the operator list and remove suspended or sales-blocked operators.",
+    );
 
-  partner.productionAccess = {
-    status: input.status,
-    operatorIds: input.operatorIds,
-    allowedIps: [...new Set(input.allowedIps)],
-    ...(input.status === "Enabled" ? { enabledAt: new Date(), enabledBy: auth.userId } : {}),
-    updatedAt: new Date(),
-  };
-  partner.revision = (partner.revision || 0) + 1;
-  await partner.save();
+  // Legacy records may have a different immutable environment value. Updating
+  // only these paths avoids revalidating/backfilling that unrelated field and
+  // preserves an existing credential when access settings change.
+  const updated: any = await P.ApiPartner.findOneAndUpdate(
+    {
+      _id: partner._id,
+      revision: partner.revision,
+      status: "Active",
+      onboardingStatus: "Approved",
+    },
+    {
+      $set: {
+        "productionAccess.status": input.status,
+        "productionAccess.operatorIds": [...new Set(input.operatorIds)],
+        "productionAccess.allowedIps": [...new Set(input.allowedIps)],
+        "productionAccess.updatedAt": new Date(),
+        ...(input.status === "Enabled"
+          ? {
+              "productionAccess.enabledAt": new Date(),
+              "productionAccess.enabledBy": auth.userId,
+            }
+          : {}),
+      },
+      ...(input.status === "Disabled"
+        ? {
+            $unset: {
+              "productionAccess.credentialHash": 1,
+              "productionAccess.credentialIssuedAt": 1,
+            },
+          }
+        : {}),
+      $inc: { revision: 1 },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!updated)
+    fail(
+      409,
+      "VERSION_CONFLICT",
+      "Partner access changed. Refresh and try again",
+    );
   await platformAudit(
     auth,
     "partner.production_access.update",
@@ -53,11 +106,12 @@ export async function configurePartnerProductionAccess(
     {
       partnerId: String(partner._id),
       status: input.status,
-      operatorCount: input.operatorIds.length,
+      operatorCount: new Set(input.operatorIds).size,
       ipLockEnabled: input.allowedIps.length > 0,
+      credentialRevoked: input.status === "Disabled",
     },
   );
-  return partner.productionAccess;
+  return updated.productionAccess;
 }
 
 export async function issuePartnerProductionCredential(
@@ -72,13 +126,48 @@ export async function issuePartnerProductionCredential(
     "+productionAccess.credentialHash",
   );
   if (!partner) fail(404, "NOT_FOUND", "Partner not found");
+  if (partner.status !== "Active" || partner.onboardingStatus !== "Approved")
+    fail(
+      409,
+      "PARTNER_NOT_APPROVED",
+      "Approve and activate this API partner before issuing a production credential.",
+    );
   if (partner.productionAccess?.status !== "Enabled")
-    fail(409, "PRODUCTION_ACCESS_DISABLED", "Enable production access before issuing a credential");
-  partner.productionAccess.credentialHash = hashToken(secret);
-  partner.productionAccess.credentialIssuedAt = new Date();
-  partner.productionAccess.updatedAt = new Date();
-  partner.revision = (partner.revision || 0) + 1;
-  await partner.save();
+    fail(
+      409,
+      "PRODUCTION_ACCESS_DISABLED",
+      "Enable Production Access in Admin before issuing a credential.",
+    );
+  if (!partner.productionAccess?.operatorIds?.length)
+    fail(
+      409,
+      "PRODUCTION_OPERATOR_SCOPE_EMPTY",
+      "Select at least one approved operator in Production Access before issuing a credential.",
+    );
+  const updated = await P.ApiPartner.updateOne(
+    {
+      _id: partner._id,
+      revision: partner.revision,
+      status: "Active",
+      onboardingStatus: "Approved",
+      "productionAccess.status": "Enabled",
+    },
+    {
+      $set: {
+        "productionAccess.credentialHash": hashToken(secret),
+        "productionAccess.credentialIssuedAt": new Date(),
+        "productionAccess.updatedAt": new Date(),
+      },
+      $inc: { revision: 1 },
+    },
+    { runValidators: true },
+  );
+  if (!updated.matchedCount)
+    fail(
+      409,
+      "VERSION_CONFLICT",
+      "Partner access changed. Refresh and try again",
+    );
   await platformAudit(
     auth,
     "partner.production_credential.rotate",

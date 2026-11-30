@@ -25,6 +25,7 @@ export function ApiPartners({ user }: { user: Identity }) {
   const [productionOperators, setProductionOperators] = useState<
     { label: string; value: string }[]
   >([]);
+  const [operatorLoadError, setOperatorLoadError] = useState("");
   const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0),
     [selected, setSelected] = useState(""),
@@ -54,17 +55,38 @@ export function ApiPartners({ user }: { user: Identity }) {
   useEffect(() => {
     if (!writable) return;
     const abort = new AbortController();
-    void api("/platform/operators?limit=100", { signal: abort.signal })
-      .then((result) => {
+    setOperatorLoadError("");
+    void (async () => {
+      try {
+        const operators: any[] = [];
+        let page = 1;
+        let pages = 1;
+        do {
+          const result = await api(
+            "/platform/api-partners/production-operators?limit=100&page=" + page,
+            { signal: abort.signal },
+          );
+          operators.push(...result.data);
+          pages = result.meta?.pages || 1;
+          page += 1;
+        } while (page <= pages && !abort.signal.aborted);
         if (!abort.signal.aborted)
           setProductionOperators(
-            result.data.map((operator: any) => ({
+            operators.map((operator) => ({
               value: operator._id,
-              label: operator.company,
+              label:
+                operator.company +
+                (operator.salesBlocked ? " (sales blocked)" : ""),
             })),
           );
-      })
-      .catch(() => {});
+      } catch (e) {
+        if (!abort.signal.aborted)
+          setOperatorLoadError(
+            (e as Error).message ||
+              "Could not load approved operators. Retry the Admin panel before enabling access.",
+          );
+      }
+    })();
     return () => abort.abort();
   }, [writable]);
   useEffect(() => {
@@ -281,6 +303,35 @@ export function ApiPartners({ user }: { user: Identity }) {
                     </button>
                   </div>
                 )}
+                {operatorLoadError && writable && (
+                  <p role="alert">
+                    Approved operator list could not be loaded: {operatorLoadError}
+                  </p>
+                )}
+                <h4>Production inventory API</h4>
+                <p>
+                  This read-only API reads current sellable trips from the CRS
+                  primary database. It returns bus and car trips only for
+                  operators selected under Production Access. The partner must
+                  use the separate production credential; sandbox credentials
+                  do not work here.
+                </p>
+                <code>
+                  GET /api/v1/live/trips/search?source=...&amp;destination=...
+                  &amp;journeyDate=YYYY-MM-DD&amp;vehicleType=all
+                </code>
+                <p>
+                  Send <code>Authorization: Bearer aicar_live_…</code>. Change
+                  vehicleType to bus or car to filter. A successful empty
+                  result includes meta.emptyReason; errors include a specific
+                  error.code, message and requestId. This endpoint does not
+                  create bookings or hold seats.
+                </p>
+                <p>
+                  Production access: {record.productionAccess?.status || "Disabled"};
+                  allowed operators: {record.productionAccess?.operatorIds?.length || 0};
+                  credential: {record.productionAccess?.credentialIssuedAt ? "issued" : "not issued"}.
+                </p>
                 <h4>Application details</h4>
                 <Evidence
                   data={{
