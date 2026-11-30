@@ -30,5 +30,10 @@ for host in bookmybus.pro admin.bookmybus.pro partner.bookmybus.pro owner.bookmy
   expected=$(docker exec "$run" sha256sum "/usr/share/nginx/$panel/index.html" | cut -d ' ' -f 1)
   actual=$(docker exec "$run" wget -q -O - --header "Host: $host" http://127.0.0.1:8080/ | sha256sum | cut -d ' ' -f 1)
   [[ $actual == "$expected" ]]
+  for asset in CRS.png owner-signin-backdrop.jpg; do
+    expected=$(docker exec "$run" sha256sum "/usr/share/nginx/$panel/$asset" | cut -d ' ' -f 1)
+    actual=$(docker exec "$run" wget -q -O - --header "Host: $host" "http://127.0.0.1:8080/$asset" | sha256sum | cut -d ' ' -f 1)
+    [[ $actual == "$expected" ]]
+  done
 done
 echo 'All gateway routes, compiled APIs and Car Swagger contract validated.'
