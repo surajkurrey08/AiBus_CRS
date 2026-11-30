@@ -8,6 +8,7 @@ import { hashPassword } from "../modules/auth/index.js";
 import * as M from "../models/index.js";
 import { bookingActors, bookingRecords, describeBookingActor } from "../services/booking-records.service.js";
 import {
+  cancelBookingDirect,
   confirmDirectBooking,
   createBooking,
   createHold,
@@ -315,7 +316,7 @@ export function vehicleOwnerRouter(config: Config) {
   const router = Router();
   router.get("/booking-records", asyncRoute(async (req, res) => {
     const { scope, ownerId } = await requireOwnerContext(req);
-    ok(res, await bookingRecords(scope.operatorId, req.query, { ownerId: String(ownerId) }, false));
+    ok(res, await bookingRecords(scope.operatorId, req.query, { ownerId: String(ownerId), ownerUserId: req.auth.userId }, false));
   }));
   router.get(
     "/overview",
@@ -486,6 +487,38 @@ export function vehicleOwnerRouter(config: Config) {
     }),
   );
 
+  router.get(
+    "/counter/trips/:id/bookings",
+    asyncRoute(async (req, res) => {
+      const { scope, ownerId } = await requireOwnerContext(req);
+      const { tripId } = await ownedOwnerTrip(scope, ownerId, req.params.id);
+      const bookings = await M.Booking.find({
+        ...scope,
+        tripId,
+        createdByUserId: req.auth.userId,
+        bookedByVehicleOwner: true,
+        status: { $in: ["Confirmed", "Pending payment"] },
+      })
+        .select("_id reference pnr status paymentStatus source bookedByVehicleOwner createdByUserId agentId salesPartnerId commissionSnapshot passengers.name passengers.seat totalPaise createdAt")
+        .sort({ createdAt: -1 })
+        .limit(50)
+        .lean();
+      const actors = await bookingActors(scope.operatorId, bookings);
+      ok(res, {
+        bookings: bookings.map((b: any) => ({
+          id: String(b._id),
+          reference: b.reference,
+          pnr: b.pnr,
+          status: b.status,
+          paymentStatus: b.paymentStatus,
+          totalPaise: b.totalPaise,
+          createdAt: b.createdAt,
+          actor: describeBookingActor(b, actors.get(String(b.createdByUserId))),
+          passengers: (b.passengers || []).map((p: any) => ({ seat: p.seat, name: p.name })),
+        })),
+      });
+    }),
+  );
   router.post(
     "/counter/trips/:id/quote",
     asyncRoute(async (req, res) => {
@@ -618,6 +651,27 @@ export function vehicleOwnerRouter(config: Config) {
       ok(res, await confirmDirectBooking(ownerBookingPrincipal(req), bookingId));
     }),
   );
+
+  const cancelOwnerBooking = asyncRoute(async (req, res) => {
+    const { ownerId } = await requireOwnerContext(req);
+    const bookingId = id.parse(String(req.params.id));
+    const { reason } = z
+      .object({ reason: text.default("Cancelled by vehicle owner") })
+      .strict()
+      .parse(req.body ?? {});
+    ok(
+      res,
+      await cancelBookingDirect(ownerBookingPrincipal(req), bookingId, reason, {
+        fleetOwnerId: String(ownerId),
+        scopeFilter: {
+          createdByUserId: req.auth.userId,
+          bookedByVehicleOwner: true,
+        },
+      }),
+    );
+  });
+  router.post("/bookings/:id/cancel", cancelOwnerBooking);
+  router.post("/counter/bookings/:id/cancel", cancelOwnerBooking);
 
   return router;
 }

@@ -617,6 +617,16 @@ describe("Operator Car Trip Master Scheduling Integration", () => {
     });
     expect(history.body.data.totals[0]).toMatchObject({ count: 1, confirmed: 1 });
     expect(history.body.data.bookings[0]).not.toHaveProperty("commissionPaise");
+    const allHistory = await request(app)
+      .get("/api/v1/owner/booking-records?page=1")
+      .set("Authorization", `Bearer ${ownerToken}`);
+    expect(allHistory.status).toBe(200);
+    expect(allHistory.body.data.bookings.map((row: any) => row.id))
+      .toEqual(history.body.data.bookings.map((row: any) => row.id));
+    const incompleteDates = await request(app)
+      .get("/api/v1/owner/booking-records?from=2020-01-01")
+      .set("Authorization", `Bearer ${ownerToken}`);
+    expect(incompleteDates.status).toBe(400);
     const operatorSeats = await request(app)
       .get(`/api/v1/operator/trips/${ownedTripId}/seats`)
       .set("Authorization", `Bearer ${token}`);
@@ -637,5 +647,170 @@ describe("Operator Car Trip Master Scheduling Integration", () => {
       .set("Authorization", `Bearer ${ownerToken}`)
       .send({ seatFares: { FP: 100000 } });
     expect(fareEditRes.status).toBe(403);
+
+    // Owner cancels confirmed booking -> seat FP becomes available and can be rebooked
+    const ownerCancelRes = await request(app)
+      .post(`/api/v1/owner/bookings/${bookingRes.body.data._id}/cancel`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ reason: "Owner passenger changed plan" });
+    expect(ownerCancelRes.status).toBe(200);
+    expect(ownerCancelRes.body.data).toMatchObject({
+      status: "Cancelled",
+      releasedSeats: ["FP"],
+    });
+
+    const ownerSeatsAfterCancel = await request(app)
+      .get(`/api/v1/owner/counter/trips/${ownedTripId}/seats`)
+      .set("Authorization", `Bearer ${ownerToken}`);
+    expect(ownerSeatsAfterCancel.status).toBe(200);
+    expect(
+      ownerSeatsAfterCancel.body.data.seats.find((s: { number: string }) => s.number === "FP")?.state,
+    ).toBe("available");
+
+    // Rebook the cancelled FP seat via Operator, then Operator cancels and frees FP again
+    const opHold = await request(app)
+      .post(`/api/v1/operator/trips/${ownedTripId}/holds`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ seats: ["FP"] });
+    expect(opHold.status).toBe(201);
+    const opBooking = await request(app)
+      .post("/api/v1/operator/bookings")
+      .set("Authorization", `Bearer ${token}`)
+      .set("Idempotency-Key", "op-rebook-after-cancel-01")
+      .send({
+        tripId: ownedTripId,
+        holdId: opHold.body.data.holdId,
+        passengers: [{ seat: "FP", name: "Operator Rebook", phone: "9876543211" }],
+        contact: { phone: "9876543211" },
+      });
+    expect(opBooking.status).toBe(201);
+    const opConfirm = await request(app)
+      .post(`/api/v1/operator/bookings/${opBooking.body.data._id}/confirm-direct`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(opConfirm.status).toBe(200);
+
+    const opCancelRes = await request(app)
+      .post(`/api/v1/operator/bookings/${opBooking.body.data._id}/cancel`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ reason: "Operator counter cancel" });
+    expect(opCancelRes.status).toBe(200);
+    expect(opCancelRes.body.data).toMatchObject({
+      status: "Cancelled",
+      releasedSeats: ["FP"],
+    });
+
+    const opSeatsAfterCancel = await request(app)
+      .get(`/api/v1/operator/trips/${ownedTripId}/seats`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(
+      opSeatsAfterCancel.body.data.seats.find((s: { number: string }) => s.number === "FP")?.state,
+    ).toBe("available");
+
+    // Agent cancels own agency booking via /agent/bookings/:id/cancel -> seat 2L is freed for rebooking
+    const agency = await M.SalesPartner.create({
+      operatorId: operator._id,
+      name: "Cancel Test Travels",
+      kind: "Agent",
+      commissionRate: 500,
+    });
+    const opUserHash = await M.User.findOne({ email: "ops@carcrs.test" }).select("+passwordHash").lean();
+    await M.User.create({
+      operatorId: operator._id,
+      salesPartnerId: agency._id,
+      role: "agent",
+      name: "Agent Cancel User",
+      email: "agent.cancel@carcrs.test",
+      passwordHash: opUserHash!.passwordHash,
+      active: true,
+    });
+    const agentLogin = await request(app)
+      .post("/api/v1/auth/login")
+      .set("X-Aibus-Client", "operator")
+      .send({ email: "agent.cancel@carcrs.test", password: "SecurePass123!" });
+    expect(agentLogin.status).toBe(200);
+    const agentToken = agentLogin.body.data.accessToken;
+
+    const agentHold = await request(app)
+      .post(`/api/v1/agent/trips/${ownedTripId}/holds`)
+      .set("Authorization", `Bearer ${agentToken}`)
+      .send({ seats: ["2L"] });
+    expect(agentHold.status).toBe(201);
+    const agentBooking = await request(app)
+      .post("/api/v1/agent/bookings")
+      .set("Authorization", `Bearer ${agentToken}`)
+      .set("Idempotency-Key", "agent-booking-cancel-0001")
+      .send({
+        tripId: ownedTripId,
+        holdId: agentHold.body.data.holdId,
+        passengers: [{ seat: "2L", name: "Agent Passenger", phone: "9876543212" }],
+        contact: { phone: "9876543212" },
+      });
+    expect(agentBooking.status).toBe(201);
+    await M.Booking.updateOne(
+      { _id: agentBooking.body.data.id },
+      { $set: { status: "Confirmed", paymentStatus: "Paid", pnr: "AI-AGENT-CANCEL-1" } },
+    );
+    await M.Trip.updateOne(
+      { _id: ownedTripId },
+      { $set: { "seats.$[seat].state": "booked" } },
+      { arrayFilters: [{ "seat.number": "2L" }] },
+    );
+
+    const agentCancelRes = await request(app)
+      .post(`/api/v1/agent/bookings/${agentBooking.body.data.id}/cancel`)
+      .set("Authorization", `Bearer ${agentToken}`)
+      .send({ reason: "Agent cancelled passenger ticket" });
+    expect(agentCancelRes.status).toBe(200);
+    expect(agentCancelRes.body.data).toMatchObject({
+      status: "Cancelled",
+      releasedSeats: ["2L"],
+    });
+
+    const reHoldAfterAgentCancel = await request(app)
+      .post(`/api/v1/agent/trips/${ownedTripId}/holds`)
+      .set("Authorization", `Bearer ${agentToken}`)
+      .send({ seats: ["2L"] });
+    expect(reHoldAfterAgentCancel.status).toBe(201);
+
+    // Owner must NOT see or cancel Operator's own booking on the same vehicle
+    const opOnlyHold = await request(app)
+      .post(`/api/v1/operator/trips/${ownedTripId}/holds`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ seats: ["FP"] });
+    expect(opOnlyHold.status).toBe(201);
+    const opOnlyBooking = await request(app)
+      .post("/api/v1/operator/bookings")
+      .set("Authorization", `Bearer ${token}`)
+      .set("Idempotency-Key", "op-only-owner-cannot-cancel-01")
+      .send({
+        tripId: ownedTripId,
+        holdId: opOnlyHold.body.data.holdId,
+        passengers: [{ seat: "FP", name: "Operator Only Pax", phone: "9876543219" }],
+        contact: { phone: "9876543219" },
+      });
+    expect(opOnlyBooking.status).toBe(201);
+    await request(app)
+      .post(`/api/v1/operator/bookings/${opOnlyBooking.body.data._id}/confirm-direct`)
+      .set("Authorization", `Bearer ${token}`);
+
+    const ownerCancelOpAttempt = await request(app)
+      .post(`/api/v1/owner/bookings/${opOnlyBooking.body.data._id}/cancel`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ reason: "Owner should not cancel operator booking" });
+    expect(ownerCancelOpAttempt.status).toBe(404);
+
+    const ownerTripBookingsRes = await request(app)
+      .get(`/api/v1/owner/counter/trips/${ownedTripId}/bookings`)
+      .set("Authorization", `Bearer ${ownerToken}`);
+    expect(ownerTripBookingsRes.status).toBe(200);
+    expect(ownerTripBookingsRes.body.data.bookings.some((b: { id: string }) => b.id === String(opOnlyBooking.body.data._id))).toBe(false);
+
+    const ownerRecordsCheck = await request(app)
+      .get("/api/v1/owner/booking-records?page=1")
+      .set("Authorization", `Bearer ${ownerToken}`);
+    const opHistoryRow = ownerRecordsCheck.body.data.bookings.find(
+      (b: { id: string }) => String(b.id) === String(opOnlyBooking.body.data._id),
+    );
+    expect(opHistoryRow?.canCancel).toBe(false);
   });
 });

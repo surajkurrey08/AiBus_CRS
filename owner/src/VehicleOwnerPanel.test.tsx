@@ -23,6 +23,7 @@ vi.mock("./api", () => ({
     releaseHold: vi.fn(),
     createBooking: vi.fn(),
     confirmDirect: vi.fn(),
+    cancelBooking: vi.fn(),
   },
 }));
 afterEach(cleanup);
@@ -163,6 +164,16 @@ it("lets a vehicle owner search assigned trips and create a booking without admi
     },
   });
 
+  vi.mocked(ownerCounterApi.cancelBooking).mockResolvedValue({
+    data: {
+      bookingId: "booking-1",
+      reference: "AB-OWN-1",
+      pnr: "PNR-OWN-99",
+      status: "Cancelled",
+      paymentStatus: "Refund pending",
+      releasedSeats: ["FP"],
+    },
+  });
   render(
     <VehicleOwnerPanel
       user={{ id: "owner", name: "Owner A", role: "vehicle_owner" }}
@@ -204,4 +215,15 @@ it("lets a vehicle owner search assigned trips and create a booking without admi
   expect(await screen.findByText("PNR: PNR-OWN-99")).toBeTruthy();
   expect(ownerCounterApi.createBooking).toHaveBeenCalledTimes(1);
   expect(ownerCounterApi.confirmDirect).toHaveBeenCalledWith("booking-1");
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel ticket" }));
+  await waitFor(() =>
+    expect(ownerCounterApi.cancelBooking).toHaveBeenCalledWith(
+      "booking-1",
+      "Cancelled by vehicle owner",
+    ),
+  );
+  expect(
+    await screen.findByText(/Ticket PNR-OWN-99 cancelled and seats released for rebooking/i),
+  ).toBeTruthy();
 });

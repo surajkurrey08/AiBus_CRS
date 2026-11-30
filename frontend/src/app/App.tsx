@@ -329,25 +329,14 @@ function Dashboard() {
       <aside className="sidebar" id="workspace-sidebar">
         <a
           className="brand"
-          aria-label="Aicar overview"
+          aria-label="CRS overview"
           href="#"
           onClick={(e) => {
             e.preventDefault();
             navigate(0);
           }}
         >
-          <span className="brand-mark">
-            <Car size={24} />
-          </span>
-          {!collapsed && (
-            <>
-              <span>
-                ai<span className="brand-light">car</span>
-                <small>CAR OPERATOR WORKSPACE</small>
-              </span>
-              <span className="brand-dot" />
-            </>
-          )}
+          <img className="workspace-crs-logo" src="/CRS.png" alt="CRS ? Central Reservation System" />
         </a>
         <button className="workspace" onClick={() => setAccount(!account)}>
           <span className="operator-icon">
@@ -648,7 +637,12 @@ function Dashboard() {
           </div>
           {page === 0 && !ws.demo && ws.user.role === "agent" && (
             <Panel title="Booking history">
-              <BookingRecords load={api} path="/agent/booking-records" />
+              <BookingRecords
+                load={api}
+                path="/agent/booking-records"
+                cancelPath="/agent/bookings"
+                onCancelled={() => void ws.refresh()}
+              />
               <details>
                 <summary>Manage bookings</summary>
                 <DataTable rows={bookings} journeyDate={date} columns={bookingCols}
@@ -1185,34 +1179,40 @@ function Dashboard() {
                 </div>
               )}
             <div className="detail-actions">
-              {detail.status === "Confirmed" &&
-                detail.pnr &&
-                permitted("refunds:write") &&
-                !ws.demo && (
+              {["Confirmed", "Pending payment"].includes(detail.status) &&
+                detail.passenger &&
+                !ws.demo &&
+                (agentWorkspace || permitted("bookings:write") || permitted("refunds:write")) && (
                   <button
                     className="btn"
                     onClick={() =>
                       setForm({
-                        title: "Request cancellation",
+                        title: "Cancel ticket",
                         fields: ["reason"],
                         save: async (values) => {
-                          await api(
-                            "/operator/bookings/" +
-                              (detail._id || detail.id) +
-                              "/cancellation",
-                            { method: "POST", body: JSON.stringify(values) },
-                          );
+                          const cancelEndpoint =
+                            ws.user.role === "agent"
+                              ? `/agent/bookings/${detail._id || detail.id}/cancel`
+                              : `/operator/bookings/${detail._id || detail.id}/cancel`;
+                          await api(cancelEndpoint, {
+                            method: "POST",
+                            body: JSON.stringify({
+                              reason:
+                                String(values.reason || "").trim() ||
+                                "Cancelled",
+                            }),
+                          });
                           setForm(null);
                           setDetail(null);
                           await ws.refresh();
                           notify(
-                            "Cancellation request recorded. No refund has been completed.",
+                            "Ticket cancelled and seats released for rebooking.",
                           );
                         },
                       })
                     }
                   >
-                    Request cancellation
+                    Cancel ticket
                   </button>
                 )}
               {detail.pnr &&

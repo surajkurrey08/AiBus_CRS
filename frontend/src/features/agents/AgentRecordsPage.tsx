@@ -49,9 +49,14 @@ export function AgentRecordsPage({ staff = [], action }: { staff?: Staff[]; acti
           <ArrowLeft size={16} aria-hidden="true" /> Back to agents
         </button>
       }>
-        <BookingRecords load={api} path={selection.staff
-          ? `/operator/staff/${encodeURIComponent(selection.id)}/booking-records`
-          : `/operator/agents/${encodeURIComponent(selection.id)}/records`} />
+        <BookingRecords
+          initialAllHistory
+          load={api}
+          cancelPath="/operator/bookings"
+          path={selection.staff
+            ? `/operator/staff/${encodeURIComponent(selection.id)}/booking-records`
+            : `/operator/agents/${encodeURIComponent(selection.id)}/records`}
+        />
       </Panel>
     );
   }

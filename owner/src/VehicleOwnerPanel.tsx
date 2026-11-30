@@ -204,7 +204,14 @@ export function VehicleOwnerPanel({
         {view === "counter" ? (
           <OwnerBookingCounter onBooked={() => setRevision((value) => value + 1)} />
         ) : view === "history" ? (
-          <BookingRecords load={api} path="/owner/booking-records" groupedBy="vehicle" />
+          <BookingRecords
+            initialAllHistory
+            load={api}
+            path="/owner/booking-records"
+            groupedBy="vehicle"
+            cancelPath="/owner/bookings"
+            onCancelled={() => setRevision((value) => value + 1)}
+          />
         ) : (
           <>
         {error && <p role="alert">{error}</p>}

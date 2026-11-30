@@ -732,6 +732,196 @@ export async function confirmDirectBooking(auth: Principal, bookingId: string) {
   return result;
 }
 
+/** Cancel a pending or confirmed booking directly and release its seats back to available inventory. */
+export async function cancelBookingDirect(
+  auth: Principal,
+  bookingId: string,
+  reason = "Cancelled",
+  options?: {
+    scopeFilter?: Record<string, unknown>;
+    fleetOwnerId?: string;
+  },
+) {
+  if (!auth.permissions.includes("bookings:write"))
+    fail(403, "FORBIDDEN", "Booking permission is required to cancel");
+  let result: {
+    bookingId: string;
+    reference: string;
+    pnr?: string;
+    status: string;
+    paymentStatus: string;
+    releasedSeats: string[];
+    alreadyCancelled?: boolean;
+  } | null = null;
+
+  await mongoose.connection.transaction(async (session) => {
+    const booking: any = await Booking.findOne({
+      _id: bookingId,
+      operatorId: auth.operatorId,
+      ...(options?.scopeFilter || {}),
+    }).session(session);
+    if (!booking) fail(404, "NOT_FOUND", "Booking not found");
+
+    const trip: any = await Trip.findOne({
+      _id: booking.tripId,
+      operatorId: auth.operatorId,
+    })
+      .select("fleetOwnerId inventoryOwner status")
+      .session(session)
+      .lean();
+    if (!trip) fail(404, "NOT_FOUND", "Trip not found");
+    if (
+      options?.fleetOwnerId &&
+      String(trip.fleetOwnerId || "") !== options.fleetOwnerId
+    )
+      fail(404, "NOT_FOUND", "Booking not found");
+
+    const seatNumbers = ((booking.passengers || []) as { seat: string }[]).map(
+      (p) => p.seat,
+    );
+
+    if (booking.status === "Cancelled") {
+      if (trip.inventoryOwner === "internal" && seatNumbers.length) {
+        await Trip.updateOne(
+          { _id: booking.tripId, operatorId: auth.operatorId },
+          {
+            $set: { "seats.$[seat].state": "available" },
+            $unset: {
+              "seats.$[seat].bookingId": 1,
+              "seats.$[seat].holdId": 1,
+              "seats.$[seat].holdUserId": 1,
+              "seats.$[seat].holdUntil": 1,
+            },
+          },
+          {
+            session,
+            arrayFilters: [
+              {
+                "seat.bookingId": booking._id,
+                "seat.number": { $in: seatNumbers },
+                "seat.state": { $in: ["booked", "held"] },
+              },
+            ],
+          },
+        );
+      }
+      result = {
+        bookingId: String(booking._id),
+        reference: booking.reference,
+        pnr: booking.pnr,
+        status: "Cancelled",
+        paymentStatus: booking.paymentStatus,
+        releasedSeats: seatNumbers,
+        alreadyCancelled: true,
+      };
+      return;
+    }
+
+    if (!["Confirmed", "Pending payment"].includes(String(booking.status)))
+      fail(
+        409,
+        "INVALID_STATE",
+        "Only pending or confirmed bookings can be cancelled",
+      );
+    if (trip.status === "Completed")
+      fail(
+        409,
+        "TRIP_COMPLETED",
+        "Completed trip bookings cannot be cancelled",
+      );
+
+    if (trip.inventoryOwner === "internal" && seatNumbers.length) {
+      await Trip.updateOne(
+        { _id: booking.tripId, operatorId: auth.operatorId },
+        {
+          $set: { "seats.$[seat].state": "available" },
+          $unset: {
+            "seats.$[seat].bookingId": 1,
+            "seats.$[seat].holdId": 1,
+            "seats.$[seat].holdUserId": 1,
+            "seats.$[seat].holdUntil": 1,
+          },
+        },
+        {
+          session,
+          arrayFilters: [
+            {
+              "seat.bookingId": booking._id,
+              "seat.number": { $in: seatNumbers },
+              "seat.state": { $in: ["booked", "held"] },
+            },
+          ],
+        },
+      );
+    }
+
+    if (booking.holdId) {
+      await Hold.updateOne(
+        { operatorId: auth.operatorId, holdId: booking.holdId },
+        { $set: { status: "released" } },
+        { session },
+      );
+    }
+
+    await Ticket.updateOne(
+      { operatorId: auth.operatorId, bookingId: booking._id, status: "valid" },
+      { $set: { status: "cancelled" } },
+      { session },
+    );
+
+    const previousStatus = String(booking.status);
+    booking.status = "Cancelled";
+    if (previousStatus === "Confirmed" && booking.paymentStatus === "Paid") {
+      booking.paymentStatus = "Refund pending";
+    }
+    await booking.save({ session });
+
+    await Audit.create(
+      [
+        {
+          operatorId: auth.operatorId,
+          actorId: auth.userId,
+          action: "booking.cancel.direct",
+          resource: "booking",
+          resourceId: String(booking._id),
+          metadata: {
+            reason,
+            previousStatus,
+            seats: seatNumbers,
+          },
+        },
+      ],
+      { session },
+    );
+    await Outbox.create(
+      [
+        {
+          operatorId: auth.operatorId,
+          event: "booking.cancelled",
+          resourceId: String(booking._id),
+        },
+        {
+          operatorId: auth.operatorId,
+          event: "seat.availability.changed",
+          resourceId: String(booking.tripId),
+        },
+      ],
+      { session, ordered: true },
+    );
+
+    result = {
+      bookingId: String(booking._id),
+      reference: booking.reference,
+      pnr: booking.pnr,
+      status: booking.status,
+      paymentStatus: booking.paymentStatus,
+      releasedSeats: seatNumbers,
+    };
+  });
+
+  return result!;
+}
+
 export async function applyVerifiedPayment(
   event: {
     verified: true;

@@ -66,6 +66,18 @@ export interface OwnerHold {
   seats: string[];
 }
 
+export interface OwnerTripBooking {
+  id: string;
+  reference: string;
+  pnr?: string;
+  status: string;
+  paymentStatus: string;
+  totalPaise: number;
+  createdAt: string;
+  actor: { channel: string; label: string; name?: string };
+  passengers: { seat: string; name: string }[];
+}
+
 export interface OwnerQuote {
   quoteId: string;
   holdId?: string;
@@ -174,6 +186,11 @@ export const ownerCounterApi = {
       `/owner/counter/trips/${tripId}/seats`,
       { signal },
     ),
+  tripBookings: (tripId: string, signal?: AbortSignal) =>
+    api<{ bookings: OwnerTripBooking[] }>(
+      `/owner/counter/trips/${tripId}/bookings`,
+      { signal },
+    ),
   quote: (
     tripId: string,
     body: {
@@ -245,6 +262,18 @@ export const ownerCounterApi = {
       pnr?: string;
     }>(`/owner/counter/bookings/${bookingId}/confirm-direct`, {
       method: "POST",
+    }),
+  cancelBooking: (bookingId: string, reason = "Cancelled by vehicle owner") =>
+    api<{
+      bookingId: string;
+      reference: string;
+      pnr?: string;
+      status: string;
+      paymentStatus: string;
+      releasedSeats: string[];
+    }>(`/owner/counter/bookings/${bookingId}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
     }),
 };
 

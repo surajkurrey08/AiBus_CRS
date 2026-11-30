@@ -20,6 +20,7 @@ import {
 import { getAgentDailySettlements } from "../services/agent-settlement.service.js";
 import type { AgentCapability } from "../types/agent.js";
 import {
+  cancelBookingDirect,
   createBooking,
   createHold,
   releaseHold,
@@ -445,6 +446,23 @@ export function agentRouter(config: Config) {
           totalPaise: booking.totalPaise,
         },
       });
+    }),
+  );
+  router.post(
+    "/bookings/:id/cancel",
+    requireCapability("cancel"),
+    asyncRoute(async (req, res) => {
+      const { reason } = z
+        .object({ reason: text.default("Cancelled by agent") })
+        .strict()
+        .parse(req.body ?? {});
+      const scope = agencyBookingScope(req.auth.operatorId!, req.auth.agentId!);
+      ok(
+        res,
+        await cancelBookingDirect(req.auth, id.parse(req.params.id), reason, {
+          scopeFilter: scope,
+        }),
+      );
     }),
   );
   router.post(

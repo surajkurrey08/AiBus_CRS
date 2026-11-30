@@ -58,6 +58,49 @@
 .booking-records p {
   margin: 0;
 }
+.booking-cancel-btn {
+  color: #a41015 !important;
+  border-color: #e4b4b5 !important;
+  background: #fff5f5 !important;
+  min-height: 30px !important;
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+}
+.booking-cancel-btn:hover:not(:disabled) {
+  background: #fde8e8 !important;
+  border-color: #a41015 !important;
+}
+.booking-cancel-notice {
+  padding: 8px 12px;
+  border-radius: 7px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  font-size: 13px;
+  font-weight: 600;
+}
+.booking-cancel-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #e4b4b5;
+  background: #fdf6f6;
+}
+.booking-cancel-copy {
+  display: grid;
+  gap: 2px;
+}
+.booking-cancel-error {
+  color: #a41015;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.booking-cancel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .agent-record-directory {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));

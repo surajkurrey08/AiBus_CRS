@@ -91,8 +91,19 @@
   justify-content: center;
 }
 .workspace-crs .sidebar .brand {
-  padding: 0 8px;
-  height: 66px;
+  padding: 0;
+  height: 76px;
+  width: 100%;
+  justify-content: center;
+  overflow: hidden;
+}
+.workspace-crs .sidebar .workspace-crs-logo {
+  display: block;
+  width: 100%;
+  max-width: 84px;
+  flex-shrink: 0;
+  height: 60px;
+  object-fit: contain;
 }
 .workspace-crs .sidebar .brand > span:not(.brand-mark),
 .workspace-crs .sidebar .workspace,

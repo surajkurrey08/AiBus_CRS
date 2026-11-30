@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  Car,
   LayoutDashboard,
   KeyRound,
   Network,
@@ -80,10 +79,7 @@ function Workspace({ user }: { user: Identity }) {
     <div className="platform-admin workspace-crs partner-shell">
       <aside className="platform-sidebar">
         <div className="platform-brand">
-          <Car />
-          <strong>
-            ai<span>car</span>
-          </strong>
+          <img className="platform-crs-logo" src="/CRS.png" alt="CRS ? Central Reservation System" />
         </div>
         <span className="platform-nav-label">CAR PARTNER PLATFORM</span>
         <nav aria-label="Partner navigation">

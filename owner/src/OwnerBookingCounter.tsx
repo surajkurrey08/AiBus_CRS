@@ -21,6 +21,7 @@ import {
   type OwnerHold,
   type OwnerQuote,
   type OwnerSeat,
+  type OwnerTripBooking,
 } from "./api";
 
 const todayFormat = new Intl.DateTimeFormat("en-CA", {
@@ -42,6 +43,11 @@ function money(rupees: number) {
     minimumFractionDigits: rupees % 1 ? 2 : 0,
     maximumFractionDigits: 2,
   })}`;
+}
+
+function shortRef(value?: string) {
+  if (!value) return "—";
+  return value.length > 14 ? `${value.slice(0, 3)}…${value.slice(-6)}` : value;
 }
 
 function makeKey() {
@@ -243,6 +249,7 @@ export function OwnerBookingCounter({ onBooked }: { onBooked?: () => void }) {
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [confirmed, setConfirmed] = useState<{
+    bookingId: string;
     pnr?: string;
     reference: string;
     totalPaise: number;
@@ -251,6 +258,10 @@ export function OwnerBookingCounter({ onBooked }: { onBooked?: () => void }) {
     departureAt: string;
     passengers: { seat: string; name: string; boarding?: string; dropping?: string }[];
   } | null>(null);
+  const [notice, setNotice] = useState("");
+  const [tripBookings, setTripBookings] = useState<OwnerTripBooking[]>([]);
+  const [tripBookingsError, setTripBookingsError] = useState("");
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
 
   const fromInputRef = useRef<HTMLInputElement | null>(null);
   const toInputRef = useRef<HTMLInputElement | null>(null);
@@ -352,17 +363,31 @@ export function OwnerBookingCounter({ onBooked }: { onBooked?: () => void }) {
       void loadSeats(trip.id);
     } else {
       setSeats([]);
+      setTripBookings([]);
+      setTripBookingsError("");
+      setConfirmCancelId(null);
     }
   }
 
   async function loadSeats(tripId: string) {
     setSeatsLoading(true);
     try {
-      const res = await ownerCounterApi.seats(tripId);
+      const [res, bookingsRes] = await Promise.all([
+        ownerCounterApi.seats(tripId),
+        ownerCounterApi.tripBookings
+          ? ownerCounterApi.tripBookings(tripId).then(
+              (r) => ({ data: r.data, err: "" }),
+              (err: Error) => ({ data: { bookings: [] as OwnerTripBooking[] }, err: err.message }),
+            )
+          : Promise.resolve({ data: { bookings: [] as OwnerTripBooking[] }, err: "" }),
+      ]);
       setSeats(res.data.seats);
+      setTripBookings(bookingsRes.data.bookings || []);
+      setTripBookingsError(bookingsRes.err);
     } catch (e) {
       setError((e as Error).message);
       setSeats([]);
+      setTripBookings([]);
     } finally {
       setSeatsLoading(false);
     }
@@ -373,9 +398,21 @@ export function OwnerBookingCounter({ onBooked }: { onBooked?: () => void }) {
     if (!activeTripId) return;
     const controller = new AbortController();
     backgroundRefresh(controller.signal, async () => {
-      const { data } = await ownerCounterApi.seats(activeTripId, controller.signal);
+      const [{ data }, bookingsRes] = await Promise.all([
+        ownerCounterApi.seats(activeTripId, controller.signal),
+        ownerCounterApi.tripBookings
+          ? ownerCounterApi
+              .tripBookings(activeTripId, controller.signal)
+              .then(
+                (r) => ({ data: r.data, err: "" }),
+                (err: Error) => ({ data: { bookings: [] as OwnerTripBooking[] }, err: err.message }),
+              )
+          : Promise.resolve({ data: { bookings: [] as OwnerTripBooking[] }, err: "" }),
+      ]);
       if (controller.signal.aborted) return;
       setSeats(data.seats);
+      setTripBookings(bookingsRes.data.bookings || []);
+      setTripBookingsError(bookingsRes.err);
       const available = data.seats.filter((seat) =>
         seat.state === "available" && !seat.isDriver && seat.isBookable !== false,
       ).length;
@@ -549,7 +586,9 @@ export function OwnerBookingCounter({ onBooked }: { onBooked?: () => void }) {
         idempotencyKeyRef.current || makeKey(),
       );
       const confirmedRes = await ownerCounterApi.confirmDirect(bookingRes.data._id);
+      setNotice("");
       setConfirmed({
+        bookingId: bookingRes.data._id,
         pnr: confirmedRes.data.pnr,
         reference: confirmedRes.data.reference || bookingRes.data.reference,
         totalPaise: bookingRes.data.totalPaise ?? quote?.pricing.totalPaise ?? 0,
@@ -572,6 +611,50 @@ export function OwnerBookingCounter({ onBooked }: { onBooked?: () => void }) {
       setContactPhone("");
       idempotencyKeyRef.current = "";
       await loadSeats(selectedTrip.id);
+      onBooked?.();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelConfirmedTicket() {
+    if (!confirmed || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await ownerCounterApi.cancelBooking(
+        confirmed.bookingId,
+        "Cancelled by vehicle owner",
+      );
+      const label = confirmed.pnr || confirmed.reference;
+      setConfirmed(null);
+      setNotice(`Ticket ${label} cancelled and seats released for rebooking.`);
+      if (selectedTrip) await loadSeats(selectedTrip.id);
+      onBooked?.();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelTripBooking(booking: OwnerTripBooking) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await ownerCounterApi.cancelBooking(
+        booking.id,
+        "Cancelled by vehicle owner",
+      );
+      setConfirmCancelId(null);
+      if (confirmed?.bookingId === booking.id) setConfirmed(null);
+      setNotice(
+        `Ticket ${booking.pnr || booking.reference} (${booking.passengers.map((p) => p.seat).join(", ")}) cancelled and seats released for rebooking.`,
+      );
+      if (selectedTrip) await loadSeats(selectedTrip.id);
       onBooked?.();
     } catch (e) {
       setError((e as Error).message);
@@ -836,6 +919,7 @@ export function OwnerBookingCounter({ onBooked }: { onBooked?: () => void }) {
 
       {searchError && <p className="owner-counter-alert" role="alert">{searchError}</p>}
       {error && <p className="owner-counter-alert" role="alert">{error}</p>}
+      {notice && <p className="owner-counter-notice" role="status">{notice}</p>}
 
       {confirmed && (
         <div className="owner-ticket-card" role="status">
@@ -857,6 +941,14 @@ export function OwnerBookingCounter({ onBooked }: { onBooked?: () => void }) {
                 onClick={() => window.print()}
               >
                 <Printer size={15} /> Print receipt
+              </button>
+              <button
+                type="button"
+                className="btn secondary owner-cancel-btn"
+                disabled={busy}
+                onClick={() => void cancelConfirmedTicket()}
+              >
+                Cancel ticket
               </button>
               <button
                 type="button"
@@ -963,7 +1055,7 @@ export function OwnerBookingCounter({ onBooked }: { onBooked?: () => void }) {
                 ) : isCarLayout ? (
                   <div
                     className={`owner-car-blueprint ${isMuv ? "is-muv" : "is-sedan"}`}
-                    style={{ height: isMuv ? "370px" : "305px" }}
+                    style={{ height: isMuv ? "378px" : "312px" }}
                   >
                     <CarBlueprint isMuv={isMuv} />
                     <div className={`owner-car-overlay ${isMuv ? "is-muv" : "is-sedan"}`}>
@@ -1338,6 +1430,76 @@ export function OwnerBookingCounter({ onBooked }: { onBooked?: () => void }) {
                     </button>
                   </div>
                 </form>
+              )}
+            </div>
+          )}
+
+          {selectedTrip && (
+            <div className="owner-counter-panel">
+              <div className="owner-counter-panel-head">
+                <h3>My Booked Tickets ({tripBookings.length})</h3>
+                <span className="owner-panel-note">Owner bookings only</span>
+              </div>
+              {tripBookingsError ? (
+                <p className="owner-counter-alert" role="alert">
+                  Could not load booked tickets ({tripBookingsError}). Restart the backend server if recently updated.
+                </p>
+              ) : tripBookings.length ? (
+                <ul className="owner-trip-bookings">
+                  {tripBookings.map((booking) => (
+                    <li key={booking.id} className="owner-trip-booking-row">
+                      <div className="owner-trip-booking-info">
+                        <div className="owner-trip-booking-main">
+                          <span className="owner-seat-chip">
+                            {booking.passengers.map((p) => p.seat).join(", ")}
+                          </span>
+                          <strong>{booking.passengers.map((p) => p.name).join(", ")}</strong>
+                          <span className="owner-booking-fare">
+                            {money(booking.totalPaise / 100)}
+                          </span>
+                        </div>
+                        <small title={booking.pnr || booking.reference}>
+                          PNR {shortRef(booking.pnr || booking.reference)} · {booking.status}
+                        </small>
+                      </div>
+                      <div className="owner-trip-booking-actions">
+                        {confirmCancelId === booking.id ? (
+                          <>
+                            <button
+                              type="button"
+                              className="btn primary owner-mini-btn"
+                              disabled={busy}
+                              onClick={() => void cancelTripBooking(booking)}
+                            >
+                              Confirm cancel
+                            </button>
+                            <button
+                              type="button"
+                              className="btn secondary owner-mini-btn"
+                              disabled={busy}
+                              onClick={() => setConfirmCancelId(null)}
+                            >
+                              Keep
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn secondary owner-mini-btn owner-cancel-btn"
+                            disabled={busy}
+                            onClick={() => setConfirmCancelId(booking.id)}
+                          >
+                            Cancel ticket
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="owner-counter-muted">
+                  No active tickets booked by you on this trip.
+                </p>
               )}
             </div>
           )}

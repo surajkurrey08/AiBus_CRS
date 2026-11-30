@@ -2234,7 +2234,7 @@ function TripBookings({
                         </button>
                       )}
                     {((can("bookings:write") &&
-                      r.status === "Pending payment") ||
+                      ["Pending payment", "Confirmed"].includes(r.status)) ||
                       (can("refunds:write") && r.status === "Confirmed")) && (
                       <button
                         className="text-btn counter-danger-text"
@@ -2332,39 +2332,36 @@ function TripBookings({
         <ConfirmAction
           title={
             active.status === "Confirmed"
-              ? "Request ticket cancellation?"
+              ? "Cancel ticket?"
               : "Cancel pending booking?"
           }
           description={
             active.status === "Confirmed"
-              ? "A cancellation and refund request will be recorded using the operator policy. Confirmed seats are not released and refunds are not completed without authoritative verification."
+              ? "This booking will be cancelled and its seats will be released immediately so they can be booked again."
               : "This unpaid pending booking will be cancelled and its held seats released. No refund is being issued."
           }
           action={
             active.status === "Confirmed"
-              ? "Request cancellation"
+              ? "Cancel ticket"
               : "Cancel pending booking"
           }
           busy={busy}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            if (!reason.trim()) {
-              setError("Enter a cancellation reason.");
-              return;
-            }
+            const finalReason = reason.trim() || "Cancelled by operator";
             setBusy(true);
             setError("");
             try {
               await api(
-                `/operator/bookings/${active.id}/${active.status === "Confirmed" ? "cancellation" : "cancel-pending"}`,
-                { method: "POST", body: JSON.stringify({ reason }) },
+                `/operator/bookings/${active.id}/${active.status === "Confirmed" ? "cancel" : "cancel-pending"}`,
+                { method: "POST", body: JSON.stringify({ reason: finalReason }) },
               );
               setDialog(null);
               setRetry((v) => v + 1);
               onRefresh();
               ws.notify(
                 active.status === "Confirmed"
-                  ? "Cancellation request recorded. Refund remains pending."
+                  ? "Ticket cancelled and seats released for rebooking."
                   : "Pending booking cancelled.",
               );
             } catch (e) {
@@ -2375,8 +2372,12 @@ function TripBookings({
           }}
         >
           <label className="counter-quota-label">
-            Cancellation reason
-            <input value={reason} onChange={(e) => setReason(e.target.value)} />
+            Cancellation reason (optional)
+            <input
+              placeholder="e.g. Passenger requested"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
           </label>
           {error && (
             <p className="error" role="alert">

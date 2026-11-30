@@ -40,6 +40,7 @@ import { provider, requireCapability } from "../integrations/providers.js";
 
 import {
   blockSeats,
+  cancelBookingDirect,
   confirmDirectBooking,
   createBooking,
   createHold,
@@ -1112,6 +1113,17 @@ export function operatorRouter(config: Config) {
     permit("bookings:write"),
     asyncRoute(async (req, res) => {
       ok(res, await confirmDirectBooking(req.auth, parseId(req)));
+    }),
+  );
+  router.post(
+    "/bookings/:id/cancel",
+    permit("bookings:write"),
+    asyncRoute(async (req, res) => {
+      const { reason } = z
+        .object({ reason: text.default("Cancelled by operator") })
+        .strict()
+        .parse(req.body ?? {});
+      ok(res, await cancelBookingDirect(req.auth, parseId(req), reason));
     }),
   );
   router.get(

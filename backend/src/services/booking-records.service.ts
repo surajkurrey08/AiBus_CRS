@@ -12,12 +12,12 @@ import { dateOnly } from "../validators/common.schemas.js";
 
 const reportQuery = z
   .object({
-    from: dateOnly,
-    to: dateOnly,
+    from: dateOnly.optional(),
+    to: dateOnly.optional(),
     page: z.coerce.number().int().min(1).max(10000).default(1),
   })
   .strict()
-  .refine(({ from, to }) => from <= to, "End date must follow start date");
+  .refine(({ from, to }) => (!from && !to) || (!!from && !!to && from <= to), "Provide both dates with end date following start date");
 
 export async function bookingActors(operatorId: string, bookings: any[]) {
   const actors = bookings
@@ -73,17 +73,22 @@ export function describeBookingActor(
 export async function bookingRecords(
   operatorId: string,
   rawQuery: unknown,
-  scope: { ownerId: string } | { agentId?: string } | { staffUserId: string },
+  scope:
+    | { ownerId: string; ownerUserId?: string }
+    | { agentId?: string }
+    | { staffUserId: string },
   showCommission: boolean,
 ) {
   const { from, to, page } = reportQuery.parse(rawQuery);
-  const end = new Date(`${to}T00:00:00+05:30`);
-  end.setTime(end.getTime() + 86_400_000);
   const tenantId = new Types.ObjectId(operatorId);
   const filter: Record<string, unknown> = {
     operatorId: tenantId,
-    createdAt: { $gte: new Date(`${from}T00:00:00+05:30`), $lt: end },
   };
+  if (from && to) {
+    const end = new Date(`${to}T00:00:00+05:30`);
+    end.setTime(end.getTime() + 86_400_000);
+    filter.createdAt = { $gte: new Date(`${from}T00:00:00+05:30`), $lt: end };
+  }
   if ("ownerId" in scope) {
     const tripIds = await Trip.distinct("_id", {
       operatorId: tenantId,
@@ -281,6 +286,14 @@ export async function bookingRecords(
           actors.get(String(booking.createdByUserId)),
         ),
         trip: tripMap.get(String(booking.tripId)),
+        canCancel:
+          "ownerId" in scope
+            ? Boolean(
+                booking.bookedByVehicleOwner &&
+                  (!scope.ownerUserId ||
+                    String(booking.createdByUserId) === scope.ownerUserId),
+              )
+            : true,
         ...(showCommission ? { commissionPaise: booking.commissionPaise } : {}),
       };
     }),

@@ -769,8 +769,8 @@ body {
 }
 .owner-counter-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr);
-  gap: 8px;
+  grid-template-columns: minmax(305px, 0.78fr) minmax(0, 1.42fr);
+  gap: 10px;
   align-items: start;
 }
 .owner-counter-right {
@@ -1042,9 +1042,9 @@ body {
   width: 41px;
   min-width: 40px;
   max-width: 44px;
-  height: 38px;
+  height: 40px;
   flex: 0 0 41px;
-  padding: 2px 3px;
+  padding: 3px 3px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1122,18 +1122,20 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 9px;
+  font-size: 8.5px;
+  line-height: 1;
   font-weight: 700;
   color: #f8fafc;
 }
 .owner-driver-sub {
-  font-size: 6px;
+  font-size: 5.8px;
+  line-height: 1;
   font-weight: 700;
   color: #e2e8f0;
   background: rgba(255, 255, 255, 0.14);
-  padding: 0.5px 3px;
+  padding: 1px 3px;
   border-radius: 2px;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.25px;
 }
 .owner-cabin-seat.is-available:hover:not(:disabled) {
   background: #d1fae5;
@@ -1412,6 +1414,99 @@ body {
   gap: 6px;
   font-size: 11.5px;
   color: #14532d;
+}
+.owner-counter-notice {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 12px;
+  font-weight: 600;
+}
+.owner-cancel-btn {
+  color: var(--owner-red-dark) !important;
+  border-color: #e4b4b5 !important;
+  background: #fff5f5 !important;
+}
+.owner-cancel-btn:hover:not(:disabled) {
+  background: #fde8e8 !important;
+  border-color: var(--owner-red) !important;
+}
+.owner-panel-note {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #6b5b5b;
+}
+.owner-trip-bookings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+  max-height: 158px;
+  overflow-y: auto;
+}
+.owner-trip-booking-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid #efe4e4;
+  border-radius: 7px;
+  background: #fdfafa;
+  font-size: 11.5px;
+}
+.owner-trip-booking-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.owner-trip-booking-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.owner-seat-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--owner-tint);
+  color: var(--owner-red-dark);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.owner-booking-fare {
+  font-weight: 700;
+  color: #166534;
+}
+.owner-trip-booking-row small {
+  font-size: 10.5px;
+  color: #5c504f;
+}
+.owner-trip-booking-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.vehicle-owner-page .booking-records {
+  margin-top: 8px;
+  padding: 10px 12px;
+  gap: 8px;
+  font-size: 12px;
+}
+.vehicle-owner-page .booking-records input {
+  min-height: 30px;
+  padding: 4px 7px;
+  font-size: 12px;
+}
+.vehicle-owner-page .booking-records th,
+.vehicle-owner-page .booking-records td {
+  padding: 6px;
 }
 .owner-ticket-pax {
   margin: 0;

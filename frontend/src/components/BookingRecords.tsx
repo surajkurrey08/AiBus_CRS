@@ -28,6 +28,7 @@ type RecordRow = {
   passengers: { name: string; seat: string }[];
   totalPaise: number;
   commissionPaise?: number;
+  canCancel?: boolean;
 };
 type Report = {
   page: number;
@@ -38,7 +39,7 @@ type Report = {
 type Loader = (
   path: string,
   options?: RequestInit,
-) => Promise<{ data: Report }>;
+) => Promise<{ data: any }>;
 const timeZone = "Asia/Kolkata";
 const dateFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone,
@@ -61,23 +62,35 @@ export function BookingRecords({
   load,
   path,
   groupedBy,
+  initialAllHistory = false,
+  cancelPath,
+  onCancelled,
 }: {
   load: Loader;
   path: string;
   groupedBy?: "agency" | "vehicle";
+  initialAllHistory?: boolean;
+  cancelPath?: string;
+  onCancelled?: () => void;
 }) {
   const [dates, setDates] = useState(() => {
     const today = dateFormat.format(new Date());
     return { from: today, to: today };
   });
-  const [query, setQuery] = useState({ ...dates, page: 1 });
+  const [query, setQuery] = useState<{ from?: string; to?: string; page: number }>(initialAllHistory ? { page: 1 } : { ...dates, page: 1 });
   const [report, setReport] = useState<Report>();
   const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [cancelTarget, setCancelTarget] = useState<RecordRow | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState("");
+  const [cancelNotice, setCancelNotice] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     setReport(undefined);
     setError("");
-    const params = new URLSearchParams({ ...query, page: String(query.page) });
+    const params = new URLSearchParams(query.from && query.to ? { from: query.from, to: query.to, page: String(query.page) } : { page: String(query.page) });
     const fetchReport = () => load(`${path}?${params}`, { signal: controller.signal })
       .then(({ data }) => {
         if (controller.signal.aborted) return;
@@ -93,7 +106,32 @@ export function BookingRecords({
     });
     backgroundRefresh(controller.signal, fetchReport);
     return () => controller.abort();
-  }, [load, path, query]);
+  }, [load, path, query, revision]);
+
+  async function confirmCancellation(event: React.FormEvent) {
+    event.preventDefault();
+    if (!cancelPath || !cancelTarget || cancelling) return;
+    setCancelling(true);
+    setCancelError("");
+    try {
+      const reasonText = cancelReason.trim() || "Cancelled by counter";
+      await load(`${cancelPath}/${cancelTarget.id}/cancel`, {
+        method: "POST",
+        body: JSON.stringify({ reason: reasonText }),
+      });
+      setCancelNotice(
+        `Booking ${cancelTarget.pnr || cancelTarget.reference} cancelled. Seats released for rebooking.`,
+      );
+      setCancelTarget(null);
+      setCancelReason("");
+      setRevision((v) => v + 1);
+      onCancelled?.();
+    } catch (issue) {
+      setCancelError((issue as Error).message || "Unable to cancel booking.");
+    } finally {
+      setCancelling(false);
+    }
+  }
   const commission = report?.totals.some(
     (row) => row.commissionPaise !== undefined,
   );
@@ -128,8 +166,50 @@ export function BookingRecords({
           />
         </label>
         <button className="btn primary">Apply dates</button>
+        {initialAllHistory && <button type="button" className="btn secondary" onClick={() => setQuery({ page: 1 })}>All history</button>}
       </form>
+      {initialAllHistory && <p>{query.from ? `Bookings created from ${query.from} to ${query.to} (IST)` : "All booking history · newest first"}</p>}
       {error && <p role="alert">{error}</p>}
+      {cancelNotice && <p className="booking-cancel-notice" role="status">{cancelNotice}</p>}
+      {cancelTarget && (
+        <form className="booking-cancel-confirm" role="dialog" aria-label="Confirm ticket cancellation" onSubmit={confirmCancellation}>
+          <div className="booking-cancel-copy">
+            <strong>Cancel ticket {cancelTarget.pnr || cancelTarget.reference}?</strong>
+            <small>
+              Seats {cancelTarget.passengers.map((p) => p.seat).join(", ")} will be released immediately so they can be booked again.
+            </small>
+          </div>
+          <label>
+            Reason (optional)
+            <input
+              aria-label="Cancellation reason"
+              type="text"
+              maxLength={240}
+              placeholder="e.g. Passenger requested"
+              value={cancelReason}
+              onChange={(event) => setCancelReason(event.target.value)}
+              disabled={cancelling}
+            />
+          </label>
+          {cancelError && <p className="booking-cancel-error" role="alert">{cancelError}</p>}
+          <div className="booking-cancel-actions">
+            <button type="submit" className="btn primary" disabled={cancelling}>
+              {cancelling ? "Cancelling…" : "Confirm cancellation"}
+            </button>
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={cancelling}
+              onClick={() => {
+                setCancelTarget(null);
+                setCancelError("");
+              }}
+            >
+              Keep booking
+            </button>
+          </div>
+        </form>
+      )}
       {!error && !report && <p role="status">Loading booking records…</p>}
       {report?.totals.map((row) => (
         <div className="booking-record-summary" key={row._id ?? "total"}>
@@ -149,7 +229,7 @@ export function BookingRecords({
         </div>
       ))}
       {report && !report.bookings.length && (
-        <p>No bookings in this date range.</p>
+        <p>{query.from ? "No bookings in this date range." : "No bookings recorded for this agent yet."}</p>
       )}
       {!!report?.bookings.length && (
         <div
@@ -167,6 +247,7 @@ export function BookingRecords({
                 <th>Status</th>
                 <th>Amount</th>
                 {commission && <th>Commission at booking</th>}
+                {cancelPath && <th>Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -210,6 +291,26 @@ export function BookingRecords({
                       {row.commissionPaise === undefined
                         ? "—"
                         : money(row.commissionPaise)}
+                    </td>
+                  )}
+                  {cancelPath && (
+                    <td>
+                      {row.canCancel !== false && ["Confirmed", "Pending payment"].includes(row.status) ? (
+                        <button
+                          type="button"
+                          className="btn secondary booking-cancel-btn"
+                          onClick={() => {
+                            setCancelTarget(row);
+                            setCancelReason("");
+                            setCancelError("");
+                            setCancelNotice("");
+                          }}
+                        >
+                          Cancel ticket
+                        </button>
+                      ) : (
+                        <small>{row.status === "Confirmed" ? row.actor.label : row.status}</small>
+                      )}
                     </td>
                   )}
                 </tr>
