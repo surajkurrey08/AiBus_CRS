@@ -18,6 +18,8 @@ vi.mock("../api/client", () => ({
   api: vi.fn(),
   downloadPlatformCsv: vi.fn(),
   logout: vi.fn(),
+  authState: () => ({ accessToken: "", user: null }),
+  subscribeAuth: () => () => {},
 }));
 const root = {
   id: "root",
