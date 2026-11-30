@@ -493,28 +493,31 @@ approved change if recovery without this interval is required.
 - [ ] Manual dispatch DEPLOY; review commit/digests; approve environment.
 - [ ] Local health and external HTTPS/business smoke checks pass; existing sites healthy.
 
-## Enable live partner car inventory
+## Enable live partner inventory
 
-The live search reads the primary operator database. Each request looks up currently published trips and seat availability. The route supports inventory reads. It uses one server credential for the configured operator allowlist, so issue that credential only to the intended integration.
+The read-only live inventory API reads the CRS primary database at request time. It returns current sellable bus and car trips, routes, seat availability and fares only for the operators selected on that specific partner's Production Access record. It does not expose other operators, passenger/booking records, booking writes, seat holds or payments. Existing sandbox credentials and `/api/v1/public` remain isolated and cannot read production data.
 
-1. In the admin panel, open API Partners, select the approved partner, configure Production Access and select the approved operators. Add fixed backend IP addresses when IP lock is required.
-2. Issue a production credential from the same panel and store it in the partner's backend secret store. The credential is shown once.
-3. Deploy the reviewed release through the usual production workflow. Changes made in the admin panel apply to the next API request.
-4. Publish an upcoming trip with an active car and route. Query the HTTPS endpoint with the exact source and destination names shown on the route, the journey date in `YYYY-MM-DD`, and the dedicated Bearer token.
+1. In Admin → API Partners, open the approved partner. Configure Production Access as Enabled and select the approved, sales-open operators that partner may see. Add the partner backend's fixed public outbound IPs if IP locking is required.
+2. Issue a production credential from the same panel and deliver it securely to the partner's backend. It is shown once. Rotating replaces the prior credential immediately. Setting access to Disabled revokes the credential; Suspended blocks it while retaining the reviewed configuration for a later re-enable.
+3. Deploy the reviewed release through the usual production workflow. Admin allowlist and status changes apply to the next request.
+4. Publish an upcoming internal trip for an active operator/vehicle/route with sales open. Query using exact source and destination names from the CRS route, a future journey date in `YYYY-MM-DD`, and the partner's production Bearer credential.
 
    ```bash
    read -rsp 'Live inventory token: ' live_car_token
    printf '\n'
    printf 'Authorization: Bearer %s\n' "$live_car_token" |
      curl --fail-with-body -sS --header @- --get \
-       'https://partner.bookmybus.pro/api/v1/live-car/trips/search' \
+     'https://partner.bookmybus.pro/api/v1/live/trips/search' \
        --data-urlencode 'source=Pune' \
        --data-urlencode 'destination=Mumbai' \
-       --data-urlencode 'journeyDate=YYYY-MM-DD'
+       --data-urlencode 'journeyDate=YYYY-MM-DD' \
+       --data-urlencode 'vehicleType=all'
    unset live_car_token
    ```
 
-5. Compare the returned trip and available seats with the operator panel. On a designated test trip, close sales and repeat the query. The trip should disappear from the results. Reopen sales if the trip should remain available. The enabled endpoint should return HTTP 401 with an invalid token.
+5. Compare the returned trip and available seats with the operator panel. On a designated test trip, close sales and repeat the query. The trip should disappear from the results. Reopen sales if the trip should remain available. `vehicleType` accepts `all`, `bus`, or `car`. A successful empty search returns `meta.emptyReason`; failures return `{error:{code,message,requestId}}` and `X-Request-ID`. The old `/api/v1/live-car/trips/search` route remains available for car-only clients.
+
+Common live-access errors: `PRODUCTION_CREDENTIAL_REQUIRED` or `PRODUCTION_CREDENTIAL_FORMAT` means the Authorization header is missing or malformed; `PRODUCTION_ACCESS_UNAVAILABLE` means the credential is invalid/rotated/revoked or partner access is not approved/enabled; `PRODUCTION_IP_NOT_ALLOWED` means the backend source IP is not allowlisted; `NO_ACTIVE_ALLOWED_OPERATORS` means the selected operators are suspended or sales-blocked; `NO_ACTIVE_ROUTE_MATCH` and `NO_PUBLISHED_TRIPS_MATCH` are successful empty searches, not API failures; `VALIDATION_ERROR` identifies invalid query fields; `PRODUCTION_PARTNER_RATE_LIMIT` means the configured requests/minute limit was exceeded. Every error includes a request ID for support investigation.
 
 Official references: [GitHub environment protections](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments),
 [deployment reviews](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments),

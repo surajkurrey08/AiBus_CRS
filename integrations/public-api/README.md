@@ -25,7 +25,7 @@
 | 17 | Partner wallet/balance | GET /wallet | Unavailable (501): no approved production partner funding model; agency wallets are never exposed |
 | 18 | Webhooks | Signed delivery + GET /webhook-deliveries | Implemented sandbox delivery, conditional on trusted CLI subscription, signing configuration and exact outbound host allowlist |
 
-Production partner credentials, production inventory distribution, real payments/refunds and production ticket issuance remain unavailable. `/capabilities` reports whether Razorpay Test Mode is configured. The API remains isolated to a non-production test database; this is not a production launch.
+This sandbox API remains isolated to a non-production test database and does not accept production credentials. A separate read-only production inventory endpoint is available to partners explicitly enabled in Admin → API Partners; it uses a distinct `aicar_live_…` credential and returns only the partner's allowed operators' live bus/car trips. It does not enable production bookings, holds, payments/refunds or ticket issuance. See `../live-partner-inventory/README.md` for that separate contract. `/capabilities` continues to report sandbox capabilities only.
 
 ## Isolation and setup
 
@@ -101,4 +101,4 @@ Read projections currently cap authorized search at 500 trips and validate publi
 
 ## Phase 8 extension
 
-The separate Partner web workspace and Super Admin API Partners controls now provide reviewed sandbox onboarding and one-time credential issuance. Earlier CLI-only provisioning descriptions above refer to Phase 7. Public machine authentication and booking contracts remain unchanged. See ../../backend/PARTNER-PLATFORM-PHASE8.md and integrations/partner-portal/README.md for the separate web-session contracts. Production access remains disabled.
+The separate Partner web workspace and Super Admin API Partners controls now provide reviewed sandbox onboarding and one-time credential issuance. Earlier CLI-only provisioning descriptions above refer to Phase 7. Public machine authentication and booking contracts remain unchanged. See ../../backend/PARTNER-PLATFORM-PHASE8.md and integrations/partner-portal/README.md for the separate web-session contracts. Production booking/payment access remains disabled; the separately reviewed read-only production inventory feed is documented at ../live-partner-inventory/README.md.

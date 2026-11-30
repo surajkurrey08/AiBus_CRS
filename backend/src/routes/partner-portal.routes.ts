@@ -658,6 +658,36 @@ export function platformPartnersRouter(config: Config) {
     }),
   );
   r.get(
+    "/production-operators",
+    asyncRoute(async (req, res) => {
+      platformPermit(req.auth, "platform:partners:write");
+      const q = z
+        .object({
+          page: z.coerce.number().int().min(1).max(10000).default(1),
+          limit: z.coerce.number().int().min(1).max(100).default(100),
+        })
+        .strict()
+        .parse(req.query);
+      const filter = { status: "approved" };
+      const total = await M.Operator.countDocuments(filter);
+      ok(
+        res,
+        await M.Operator.find(filter)
+          .select("company salesBlocked")
+          .sort({ company: 1, _id: 1 })
+          .skip((q.page - 1) * q.limit)
+          .limit(q.limit)
+          .lean(),
+        {
+          page: q.page,
+          limit: q.limit,
+          total,
+          pages: Math.max(1, Math.ceil(total / q.limit)),
+        },
+      );
+    }),
+  );
+  r.get(
     "/:id",
     asyncRoute(async (req, res) => {
       const id = oid.parse(req.params.id),
