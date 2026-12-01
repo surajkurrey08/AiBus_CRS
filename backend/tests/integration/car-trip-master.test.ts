@@ -846,12 +846,25 @@ describe("Operator Car Trip Master Scheduling Integration", () => {
         contact: { phone: "9876543218" },
       });
     expect(staffBooking.status).toBe(201);
+    expect(staffBooking.body.data.source).toBe("agent");
     const staffConfirm = await request(app)
       .post(`/api/v1/operator/bookings/${staffBooking.body.data._id}/confirm-direct`)
       .set("Authorization", `Bearer ${staffToken}`);
     expect(staffConfirm.status).toBe(200);
     expect(staffConfirm.body.data.status).toBe("Confirmed");
     expect(staffConfirm.body.data.pnr).toBeTruthy();
+    const staffSeats = await request(app)
+      .get(`/api/v1/operator/trips/${ownedTripId}/seats`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(staffSeats.body.data.seats.find((s: any) => s.number === "2M"))
+      .toMatchObject({ bookedByChannel: "agent", bookedByName: "Travel Agent · Som Counter Agent" });
+    // Older bookings were stored as operator source even though a staff agent created them.
+    await M.Booking.updateOne({ _id: staffBooking.body.data._id }, { $set: { source: "operator" } });
+    const legacyStaffSeats = await request(app)
+      .get(`/api/v1/operator/trips/${ownedTripId}/seats`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(legacyStaffSeats.body.data.seats.find((s: any) => s.number === "2M"))
+      .toMatchObject({ bookedByChannel: "agent" });
 
     // Operator panel agent summary & staff booking-records show booking count and commission cut
     const summaryRes = await request(app)

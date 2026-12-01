@@ -45,7 +45,8 @@ export function describeBookingActor(
   actor?: { name?: string; role?: string },
 ) {
   const channel =
-    booking.agentId || booking.source === "agent"
+    booking.agentId || booking.source === "agent" ||
+      (booking.source === "operator" && ["agent", "booking_staff"].includes(actor?.role || ""))
       ? "agent"
       : booking.bookedByVehicleOwner ||
           (booking.source === "operator" && actor?.role === "vehicle_owner")

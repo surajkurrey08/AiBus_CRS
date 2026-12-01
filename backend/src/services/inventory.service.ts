@@ -533,7 +533,7 @@ export async function createBooking(
             reference: `AB-${randomUUID()}`,
             status: "Pending payment",
             paymentStatus: "Pending",
-            source: auth.agentId ? "agent" : channel,
+            source: auth.agentId || (channel === "operator" && ["agent", "booking_staff"].includes(auth.role)) ? "agent" : channel,
             createdByUserId: auth.userId,
             bookedByVehicleOwner: auth.role === "vehicle_owner" || undefined,
             ...(auth.agentId ? { agentId: auth.agentId } : {}),
