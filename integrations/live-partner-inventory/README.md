@@ -2,6 +2,94 @@
 
 The production API returns currently sellable bus and car inventory for operators granted in Admin. Approved partners can also use postpaid booking and cancellation when Admin grants the corresponding permissions.
 
+## Production API reference
+
+- Swagger UI: <https://partner.bookmybus.pro/api/v1/live/docs/>
+- OpenAPI 3.0 JSON: <https://partner.bookmybus.pro/api/v1/live/openapi.json>
+- Base URL: `https://partner.bookmybus.pro/api/v1/live`
+- Authentication: `Authorization: Bearer aicar_live_<64 hexadecimal characters>` on every API request. In Swagger's Authorize dialog, paste the token value without the `Bearer` prefix.
+- Scope: production requests are evaluated against the current operator allowlist, access state, IP allowlist and per-partner request limit. Admin separately grants booking and cancellation.
+
+### Endpoint catalog
+
+| Method | Path | What it returns/does | Main ID / permission |
+| --- | --- | --- | --- |
+| GET | `/capabilities` | Current access and supported/unsupported live capabilities | Production credential |
+| GET | `/cities` | Paged city names from active routes of currently approved allowed operators | `page`, `limit`; use returned `searchValue` in trip search |
+| GET | `/trips/search` | Current sellable bus/car trips with seat states and fare data | Query: source, destination, journeyDate; production read access |
+| GET | `/trips/{id}` | Current trip details | `{id}` is the 24-hex trip `id` from search |
+| GET | `/trips/{id}/seats` | Current seat map and available count | Trip ID from search |
+| GET | `/trips/{id}/stops` | Boarding and dropping points, Asia/Kolkata timezone | Trip ID from search |
+| GET | `/trips/{id}/cancellation-policy` | Current operator policy summary | Trip ID from search |
+| POST | `/trips/{id}/holds` | Temporarily hold 1–6 seats | Trip ID + seat IDs; Admin booking permission |
+| POST | `/trips/{id}/quotes` | Fare quote for held seats | Trip ID + opaque hold ID; Admin booking permission |
+| POST | `/bookings` | Confirm booking against partner postpaid credit | Trip, hold, quote IDs + checkout reference; booking permission and sufficient credit |
+| GET | `/bookings/{id}` | This partner's booking and cancellation summary | Booking ID returned by confirmation |
+| GET | `/bookings/{id}/ticket` | This partner's issued PNR and ticket passenger summary | Own booking ID; ticket must be issued |
+| POST | `/bookings/{id}/cancellations` | Submit cancellation for operator review | Own booking ID; Admin cancellation permission |
+| POST | `/bookings/{id}/cancellation-quotes` | Current full-booking refund/retained amount quote | Own eligible booking ID; cancellation permission |
+| GET | `/bookings/{id}/refund` | Cancellation and partner checkout refund status | Own booking ID; read-only |
+| POST | `/reschedule` | Listed for parity; returns structured 501 unavailable | Production credential |
+| GET | `/wallet` | Listed for parity; returns structured 501 unavailable | Production credential |
+
+All successful resources are wrapped in `data`; search also returns `meta`. Errors are `{ "error": { "code": "...", "message": "...", "requestId": "..." }}` with the same request ID in `X-Request-ID`. Do not treat HTTP 202 cancellation acceptance as a completed cancellation. All money amounts use integer INR paise; `100 paise = ₹1`.
+
+`GET /capabilities` reports the current partner-specific grants. Live payment collection, direct live refunds, rescheduling, and partner wallet access are not supported. The partner handles its checkout/refund, Admin grants postpaid credit and records settlements, and cancellation is reviewed by the operator. Sandbox Razorpay payment operations are deliberately not exposed as production payment endpoints.
+
+### Identifier hand-off
+
+1. Search returns `data[].id` (trip ID). Use this ID in trip, seats, stops, hold and quote paths and as `tripId` in booking.
+2. Hold returns `data.id` (opaque hold ID). Use it as `holdId` in quote and booking.
+3. Quote returns `data.id` (24-hex quote ID). Use it as `quoteId` in booking.
+4. Booking confirmation returns `data.id` (24-hex booking ID) and `data.pnr`. Use the booking ID to retrieve booking state or submit a cancellation request.
+5. Cancellation returns its own `data.id`, the related `bookingId`, and a review `status`. Fetch the booking again for its latest state and any `checkoutRefundPaise` amount.
+
+The live API does not expose internal operator IDs, passenger manifests from other bookings, vehicle registration/crew data, or other partners' bookings. Only the fields described in the OpenAPI response schemas are partner-facing.
+
+### Request examples
+
+Create a hold:
+
+```json
+{ "seats": ["L1", "L2"] }
+```
+
+Quote the exact held seats:
+
+```json
+{ "seats": ["L1", "L2"], "holdId": "<hold-id-returned-by-hold>" }
+```
+
+Confirm booking after the partner checkout is complete:
+
+```json
+{
+  "tripId": "665f1c9b2d6e4f0012ab3456",
+  "holdId": "<hold-id-returned-by-hold>",
+  "quoteId": "665f1c9b2d6e4f0012ab7890",
+  "checkoutReference": "aitourism-order-2026-000123",
+  "passengers": [
+    { "name": "Sample Passenger", "seat": "L1", "phone": "+919876543210", "age": 30, "gender": "unspecified" },
+    { "name": "Second Passenger", "seat": "L2" }
+  ],
+  "contact": { "phone": "+919876543210", "email": "traveller@example.com" }
+}
+```
+
+`checkoutReference` should be stable and unique for the partner's order. If the confirmation response is uncertain, retry the same request with the same reference and body to avoid duplicate booking attempts. Passengers must have one matching seat each, and each field must satisfy the OpenAPI schema. The partner application is responsible for its checkout and customer receipts; this endpoint books against the Admin-configured postpaid credit line.
+
+Request cancellation:
+
+```json
+{ "reason": "Customer requested cancellation" }
+```
+
+### Search result and common fields
+
+Each trip has `id`, `operator.name`, `vehicleType` (`bus` or `car`), vehicle summary, `journeyDate`, ISO-8601 `departureAt` and `arrivalAt`, `route`, `bookableCapacity`, `totalPhysicalSeats`, `availableSeatsCount`, `seats[]`, `currency: "INR"`, and `environment: "production"`. Each seat has `seatId`, optional layout/category fields, `isDriver`, `isBookable`, optional `farePaise`, and `state`. Only `state: "available"` and `isBookable: true` are candidates for a hold; a successful hold is the authoritative reservation check.
+
+Trip IDs and booking IDs are Mongo-style 24-character hexadecimal identifiers. Hold IDs are opaque strings and must be copied exactly; do not parse or construct them. Quote IDs are 24-character hexadecimal identifiers. Error `requestId` is a UUID used by AIBUS support to trace a failed request; it is not a trip/booking identifier.
+
 ## Postpaid booking and settlement
 
 1. In **Configure production access**, set the agreed credit limit in paise and grant the required write permissions. Booking and cancellation permissions are off by default.

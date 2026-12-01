@@ -1255,7 +1255,22 @@ describe("Phase 7 public API provider", () => {
     } });
     const livePost = (path: string, body: object) =>
       request(app).post("/api/v1/live" + path).set("Authorization", "Bearer " + secret).send(body);
+    const liveGet = (path: string) =>
+      request(app).get("/api/v1/live" + path).set("Authorization", "Bearer " + secret);
+    const openapi = await request(app).get("/api/v1/live/openapi.json").expect(200);
+    const operationCount = Object.values(openapi.body.paths).reduce(
+      (count: number, path: any) => count + Object.keys(path).length,
+      0,
+    );
+    expect(operationCount).toBe(17);
+    expect(openapi.body.paths["/bookings/{id}/ticket"].get.operationId).toBe("getLivePartnerTicket");
+    const capabilities = (await liveGet("/capabilities").expect(200)).body.data;
+    expect(capabilities).toMatchObject({ environment: "production", booking: true, cancellation: true, paymentMode: "partner_checkout_external" });
+    expect(capabilities.postpaidCredit).toMatchObject({ limitPaise: 1, outstandingPaise: 0, availablePaise: 1 });
+    const cities = await liveGet("/cities?page=1&limit=25").expect(200);
+    expect(cities.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ name: "Pune", searchValue: "Pune" })]));
     const tripPath = "/trips/" + trip._id;
+    expect((await liveGet(tripPath + "/cancellation-policy").expect(200)).body.data).toMatchObject({ tripId: String(trip._id), configured: true, partialSupported: false });
     const seats = ["L1"];
     const hold = await livePost(tripPath + "/holds", { seats }).expect(201);
     const holdId = hold.body.data.id;
@@ -1268,9 +1283,14 @@ describe("Phase 7 public API provider", () => {
     await livePost("/bookings", input).expect(409);
     expect(await M.Booking.countDocuments({ tripId: trip._id })).toBe(0);
     await P.ApiPartner.updateOne({ _id: partner._id }, { $set: { "productionAccess.postpaidCreditLimitPaise": 1000000 } });
+    expect((await liveGet("/capabilities").expect(200)).body.data.postpaidCredit.availablePaise).toBe(1000000);
     const booking = (await livePost("/bookings", input).expect(201)).body.data;
     expect(booking.status).toBe("Confirmed");
     expect((await livePost("/bookings", input).expect(201)).body.data.id).toBe(booking.id);
+    expect((await liveGet(`/bookings/${booking.id}`).expect(200)).body.data).toMatchObject({ id: booking.id, status: "Confirmed" });
+    expect((await liveGet(`/bookings/${booking.id}/ticket`).expect(200)).body.data).toMatchObject({ bookingId: booking.id, pnr: booking.pnr, environment: "production" });
+    const liveCancellationQuote = await livePost(`/bookings/${booking.id}/cancellation-quotes`, {}).expect(200);
+    expect(liveCancellationQuote.body.data).toMatchObject({ currency: "INR", partialSupported: false });
 
     const password = "Test-postpaid-password";
     const admin = await M.User.create({ name: "Receipt Admin", email: "postpaid@example.test", role: "super_admin", passwordHash: await hashPassword(password) });
@@ -1286,6 +1306,9 @@ describe("Phase 7 public API provider", () => {
     const cancelQuote = await quoteCancellation(reviewer, booking.id);
     await reviewCancellation(config, reviewer, cancellation.id, "Accept", String(cancelQuote._id), "Approved fixture cancellation");
     expect((await M.Booking.findById(booking.id).lean())?.status).toBe("Cancelled");
+    expect((await liveGet(`/bookings/${booking.id}/refund`).expect(200)).body.data).toMatchObject({ bookingStatus: "Cancelled", cancellationStatus: "Approved", liveRefunds: false });
+    expect((await livePost("/reschedule", {}).expect(501)).body.error.code).toBe("PRODUCTION_RESCHEDULE_UNAVAILABLE");
+    expect((await liveGet("/wallet").expect(501)).body.error.code).toBe("PRODUCTION_PARTNER_WALLET_UNAVAILABLE");
     expect(await M.RefundIntent.exists({ bookingId: booking.id })).toBeNull();
     expect((await P.ApiPartner.findById(partner._id).lean())?.productionAccess.postpaidOutstandingPaise).toBe(0);
     const account = await M.LedgerAccount.findOne({ ownerId: String(partner._id), code: "partner-cancellation-payable" }).lean();

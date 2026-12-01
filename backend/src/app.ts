@@ -204,6 +204,9 @@ export function createApp(
     ...swaggerUi.serveFiles(livePartnerApiSpec, liveDocsOptions),
     swaggerUi.setup(livePartnerApiSpec, liveDocsOptions),
   );
+  app.get("/api/v1/live/openapi.json", (_req, res) =>
+    res.set("Cache-Control", "no-store").json(livePartnerApiSpec),
+  );
   app.use("/api/v1/live", livePartnerInventoryRouter(limiter));
   app.use("/api/v1/live-car", liveCarInventoryRouter(limiter));
   app.get("/api/v1/openapi.json", authenticate(config), (_req, res) =>

@@ -5,11 +5,12 @@ import { searchLivePartnerInventory } from "../services/live-partner-inventory.s
 import { asyncRoute, dateOnly, fail, ok } from "../utils/core.js";
 import * as P from "../models/public-api.model.js";
 import { hashToken } from "../services/auth.service.js";
-import { Booking, Cancellation, Refund, Trip } from "../models/index.js";
+import { Booking, Cancellation, Operator, Policy, Refund, Route, Ticket, Trip } from "../models/index.js";
 import { createHold, seatList } from "../services/inventory.service.js";
 import { issueQuote } from "../services/pricing.service.js";
 import { requestCancellation } from "../services/cancellation.service.js";
 import { confirmLivePartnerBooking, liveBookingInput } from "../services/live-partner-booking.service.js";
+import { quoteCancellation } from "../services/refund-workflow.service.js";
 
 const city = z.string().trim().min(1).max(100);
 const querySchema = z
@@ -54,7 +55,7 @@ function routerFor(limiter: Limiter, carOnly: boolean) {
         "productionAccess.credentialHash": credentialHash,
       })
         .select(
-          "productionAccess.operatorIds productionAccess.allowedIps productionAccess.postpaidBookingEnabled productionAccess.postpaidCancellationEnabled requestsPerMinute",
+          "productionAccess.operatorIds productionAccess.allowedIps productionAccess.postpaidBookingEnabled productionAccess.postpaidCancellationEnabled productionAccess.postpaidCreditLimitPaise productionAccess.postpaidOutstandingPaise requestsPerMinute",
         )
         .lean();
       if (!partner)
@@ -91,6 +92,8 @@ function routerFor(limiter: Limiter, carOnly: boolean) {
         operatorIds: (partner.productionAccess?.operatorIds ?? []).map(String) as string[],
         bookingEnabled: partner.productionAccess?.postpaidBookingEnabled === true,
         cancellationEnabled: partner.productionAccess?.postpaidCancellationEnabled === true,
+        creditLimitPaise: Number(partner.productionAccess?.postpaidCreditLimitPaise) || 0,
+        outstandingPaise: Number(partner.productionAccess?.postpaidOutstandingPaise) || 0,
         credentialHash,
       };
   }
@@ -121,6 +124,54 @@ function routerFor(limiter: Limiter, carOnly: boolean) {
     }),
   );
   if (!carOnly) {
+    router.get("/capabilities", ipLimit, asyncRoute(async (req, res) => {
+      res.set("Cache-Control", "no-store");
+      const access = await liveAccess(req);
+      const operators = await Operator.find({ _id: { $in: access.operatorIds }, status: "approved", salesBlocked: { $ne: true } }).select("_id").lean();
+      const availableCreditPaise = Math.max(0, access.creditLimitPaise - access.outstandingPaise);
+      ok(res, {
+        version: "1",
+        environment: "production",
+        inventory: true,
+        productionCredential: true,
+        allowedOperatorCount: access.operatorIds.length,
+        activeAllowedOperatorCount: operators.length,
+        holds: access.bookingEnabled,
+        booking: access.bookingEnabled,
+        cancellation: access.cancellationEnabled,
+        postpaidCredit: {
+          currency: "INR",
+          limitPaise: access.creditLimitPaise,
+          outstandingPaise: access.outstandingPaise,
+          availablePaise: availableCreditPaise,
+        },
+        funding: "Admin-configured postpaid partner credit; partner checkout is external",
+        paymentMode: "partner_checkout_external",
+        livePayments: false,
+        liveRefunds: false,
+        partnerCheckoutRefunds: "Operator-reviewed; reconcile with partner checkout",
+        reschedule: false,
+        partnerWallet: false,
+        webhooks: "Not exposed on live partner API",
+      });
+    }));
+    router.get("/cities", ipLimit, asyncRoute(async (req, res) => {
+      res.set("Cache-Control", "no-store");
+      const { operatorIds } = await liveAccess(req);
+      const page = z.coerce.number().int().min(1).max(10000).default(1).parse(req.query.page);
+      const limit = z.coerce.number().int().min(1).max(100).default(25).parse(req.query.limit);
+      const operators = await Operator.find({ _id: { $in: operatorIds }, status: "approved", salesBlocked: { $ne: true } }).select("_id").lean();
+      const activeOperatorIds = operators.map((operator) => operator._id);
+      if (!activeOperatorIds.length)
+        return fail(409, "NO_ACTIVE_ALLOWED_OPERATORS", "Production access is enabled, but none of this partner's allowed operators are currently approved and open for sales. Review the operator allowlist in Admin.");
+      const routes = await Route.find({ operatorId: { $in: activeOperatorIds }, status: "Active" })
+        .select("source destination")
+        .lean();
+      const names = [...new Set(routes.flatMap((route: any) => [route.source, route.destination]).filter((value): value is string => typeof value === "string" && value.trim().length > 0))]
+        .sort((a, b) => a.localeCompare(b));
+      const data = names.map((name) => ({ name, searchValue: name }));
+      ok(res, data.slice((page - 1) * limit, page * limit), { page, limit, total: data.length });
+    }));
     for (const resource of ["details", "seats", "stops"] as const) {
       const path = resource === "details" ? "/trips/:id" : "/trips/:id/" + resource;
       router.get(path, ipLimit, asyncRoute(async (req, res) => {
@@ -138,6 +189,24 @@ function routerFor(limiter: Limiter, carOnly: boolean) {
         }
       }));
     }
+    router.get("/trips/:id/cancellation-policy", ipLimit, asyncRoute(async (req, res) => {
+      res.set("Cache-Control", "no-store");
+      const { operatorIds } = await liveAccess(req);
+      const tripId = objectId.parse(req.params.id);
+      const { data: [trip] } = await searchLivePartnerInventory(operatorIds, { tripId, page: 1, limit: 1 });
+      if (!trip) return fail(404, "TRIP_NOT_FOUND", "No sellable trip found for this credential and trip ID.");
+      const tripOwner = await Trip.findOne({ _id: tripId, operatorId: { $in: operatorIds } }).select("operatorId").lean();
+      if (!tripOwner) return fail(404, "TRIP_NOT_FOUND", "No sellable trip found for this credential and trip ID.");
+      const matchedPolicy: any = await Policy.findOne({ operatorId: tripOwner.operatorId }).select("version rules").lean();
+      ok(res, {
+        tripId,
+        configured: Boolean(matchedPolicy),
+        version: matchedPolicy?.version ?? null,
+        rules: (matchedPolicy?.rules ?? []).map((rule: any) => ({ hoursBefore: rule.hoursBefore, refundPercent: rule.refundPercent })),
+        partialSupported: false,
+        eligibility: "Final cancellation eligibility and refund are confirmed by operator review against current booking and financial policy.",
+      });
+    }));
     async function bookingAccess(req: Request, tripId: string) {
       const access = await liveAccess(req);
       if (!access.bookingEnabled)
@@ -208,6 +277,73 @@ function routerFor(limiter: Limiter, carOnly: boolean) {
         cancellationStatus: cancellation?.status ?? null,
         checkoutRefundPaise: refund?.status === "Partner checkout refund" ? refund.amountPaise : null,
       });
+    }));
+    router.get("/bookings/:id/ticket", ipLimit, asyncRoute(async (req, res) => {
+      res.set("Cache-Control", "no-store");
+      const access = await liveAccess(req);
+      const booking = await ownedBooking(objectId.parse(req.params.id), access);
+      const ticket = await Ticket.findOne({ bookingId: booking._id, operatorId: booking.operatorId }).lean();
+      if (!ticket) return fail(409, "TICKET_NOT_ISSUED", "No confirmed ticket has been issued for this booking.");
+      const fullBooking: any = await Booking.findOne({ _id: booking._id, userId: access.partnerId, operatorId: booking.operatorId })
+        .select("passengers")
+        .lean();
+      ok(res, {
+        bookingId: String(booking._id),
+        pnr: ticket.pnr,
+        status: ticket.status,
+        issuedAt: ticket.issuedAt,
+        passengers: (fullBooking?.passengers ?? []).map((passenger: any) => ({
+          name: passenger.name, seat: passenger.seat, boarding: passenger.boarding, dropping: passenger.dropping,
+        })),
+        environment: "production",
+      });
+    }));
+    router.post("/bookings/:id/cancellation-quotes", ipLimit, asyncRoute(async (req, res) => {
+      res.set("Cache-Control", "no-store");
+      const access = await liveAccess(req);
+      if (!access.cancellationEnabled)
+        fail(403, "PRODUCTION_CANCELLATION_DISABLED", "Production cancellation permission is required.");
+      const booking = await ownedBooking(objectId.parse(req.params.id), access);
+      const quote = await quoteCancellation({
+        userId: access.partnerId,
+        operatorId: String(booking.operatorId),
+        role: "booking_staff",
+        sessionId: access.partnerId,
+        permissions: ["refunds:write"],
+      }, String(booking._id));
+      ok(res, {
+        id: String(quote._id),
+        expiresAt: quote.expiresAt,
+        refundPaise: quote.refundPaise,
+        retainedPaise: quote.retainedPaise,
+        currency: "INR",
+        partialSupported: false,
+      });
+    }));
+    router.get("/bookings/:id/refund", ipLimit, asyncRoute(async (req, res) => {
+      res.set("Cache-Control", "no-store");
+      const access = await liveAccess(req);
+      const booking = await ownedBooking(objectId.parse(req.params.id), access);
+      const [cancellation, refund] = await Promise.all([
+        Cancellation.findOne({ bookingId: booking._id, operatorId: booking.operatorId }).select("status").lean(),
+        Refund.findOne({ bookingId: booking._id, operatorId: booking.operatorId }).select("status amountPaise confirmedAt").lean(),
+      ]);
+      ok(res, {
+        bookingId: String(booking._id),
+        bookingStatus: booking.status,
+        cancellationStatus: cancellation?.status ?? null,
+        refund: refund ? { status: refund.status, amountPaise: refund.amountPaise ?? null, confirmedAt: refund.confirmedAt ?? null } : null,
+        liveRefunds: false,
+        partnerCheckoutRefunds: refund?.status === "Partner checkout refund",
+      });
+    }));
+    router.post("/reschedule", ipLimit, asyncRoute(async (req, res) => {
+      await liveAccess(req);
+      fail(501, "PRODUCTION_RESCHEDULE_UNAVAILABLE", "Live rescheduling is not enabled for API partners. Contact the operator to handle this booking.");
+    }));
+    router.get("/wallet", ipLimit, asyncRoute(async (req, res) => {
+      await liveAccess(req);
+      fail(501, "PRODUCTION_PARTNER_WALLET_UNAVAILABLE", "API partners do not have a wallet. Postpaid credit and settlement are managed by Admin.");
     }));
     router.post("/bookings/:id/cancellations", ipLimit, asyncRoute(async (req, res) => {
       res.set("Cache-Control", "no-store");
