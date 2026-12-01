@@ -1,4 +1,5 @@
 import { tripAmenitiesSchema } from "../validators/operator.schemas.js";
+import { isBookingAgent } from "../services/agent-booking-limit.service.js";
 import {
   buildCounterCitiesCatalog,
   searchCounterTrips,
@@ -107,10 +108,14 @@ export function counterRouter(config: Config) {
         })
         .strict()
         .parse(req.query);
+      const agentScoped = isBookingAgent(req.auth.role);
       const filter = {
         ...tenant(req),
         tripId: trip._id,
         ...(q.source ? { source: q.source } : {}),
+        ...(agentScoped
+          ? { createdByUserId: req.auth.userId, bookedByVehicleOwner: { $ne: true } }
+          : {}),
       };
       const [rows, total, counts] = await Promise.all([
         M.Booking.find(filter)
@@ -142,6 +147,10 @@ export function counterRouter(config: Config) {
             source: r.source,
             totalPaise: r.totalPaise,
             version: r.__v || 0,
+            canCancel:
+              !agentScoped ||
+              (String(r.createdByUserId || "") === req.auth.userId &&
+                !r.bookedByVehicleOwner),
             passengers: pii
               ? (r.passengers as any[]).map((p) => ({
                   name: p.name,
@@ -594,6 +603,9 @@ export function counterRouter(config: Config) {
         const booking = await M.Booking.findOne({
           _id: bookingId,
           ...tenant(req),
+          ...(isBookingAgent(req.auth.role)
+            ? { createdByUserId: req.auth.userId, bookedByVehicleOwner: { $ne: true } }
+            : {}),
         })
           .session(session)
           .lean();
@@ -685,6 +697,9 @@ export function counterRouter(config: Config) {
         const booking = await M.Booking.findOne({
           _id: bookingId,
           ...tenant(req),
+          ...(isBookingAgent(req.auth.role)
+            ? { createdByUserId: req.auth.userId, bookedByVehicleOwner: { $ne: true } }
+            : {}),
         }).session(session);
         if (!booking) fail(404, "NOT_FOUND", "Booking not found");
         if (booking!.status === "Cancelled") return;

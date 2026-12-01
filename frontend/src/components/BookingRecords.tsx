@@ -9,6 +9,7 @@ type Summary = {
   confirmed: number;
   amountPaise: number;
   commissionPaise?: number;
+  netPayablePaise?: number;
 };
 type RecordRow = {
   id: string;
@@ -224,7 +225,17 @@ export function BookingRecords({
           </span>
           <span>Confirmed amount {money(row.amountPaise)}</span>
           {row.commissionPaise !== undefined && (
-            <span>Earned commission {money(row.commissionPaise)}</span>
+            <span>Commission cut {money(row.commissionPaise)}</span>
+          )}
+          {(row.netPayablePaise !== undefined ||
+            row.commissionPaise !== undefined) && (
+            <span>
+              Net after commission{" "}
+              {money(
+                row.netPayablePaise ??
+                  Math.max(0, row.amountPaise - (row.commissionPaise || 0)),
+              )}
+            </span>
           )}
         </div>
       ))}

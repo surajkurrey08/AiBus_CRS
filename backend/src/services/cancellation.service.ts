@@ -11,12 +11,27 @@ export async function requestCancellation(
   requestId?: string,
   partnerId?: string,
 ) {
-  const owner = auth.agentId
-    ? agencyBookingScope(auth.operatorId!, auth.agentId)
-    : {
+  const owner = partnerId
+    ? {
         operatorId: auth.operatorId,
-        ...(partnerId ? { userId: partnerId, source: "external", fundingMethod: "partner_postpaid" } : {}),
-      };
+        userId: partnerId,
+        source: "external",
+        fundingMethod: "partner_postpaid",
+      }
+    : auth.agentId
+    ? {
+        ...agencyBookingScope(auth.operatorId!, auth.agentId),
+        createdByUserId: auth.userId,
+        bookedByVehicleOwner: { $ne: true },
+        source: "agent",
+      }
+    : auth.role === "booking_staff"
+      ? {
+          operatorId: auth.operatorId,
+          createdByUserId: auth.userId,
+          bookedByVehicleOwner: { $ne: true },
+        }
+      : { operatorId: auth.operatorId };
   let result: any;
   try {
     await mongoose.connection.transaction(async (session) => {

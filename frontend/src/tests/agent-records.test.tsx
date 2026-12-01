@@ -89,3 +89,68 @@ it("lets operator cancel a confirmed booking from agent booking history", async 
   );
   expect(await screen.findByText(/Seats released for rebooking/i)).toBeTruthy();
 });
+
+it("displays agent-wise booking counts, commission cut, and net receivable in operator summary", async () => {
+  vi.mocked(api).mockImplementation(async (path) => {
+    if (path.startsWith("/operator/agents/summary")) {
+      return {
+        data: {
+          agents: [
+            {
+              id: "staff-som",
+              kind: "staff",
+              name: "som",
+              email: "som@aibus.test",
+              status: "Active",
+              commissionType: "Percent",
+              commissionRate: 1000,
+              totalBookings: 3,
+              confirmedBookings: 2,
+              pendingBookings: 1,
+              cancelledBookings: 0,
+              confirmedAmountPaise: 100000,
+              commissionCutPaise: 10000,
+              netPayablePaise: 90000,
+            },
+          ],
+          totals: {
+            totalAgents: 1,
+            activeAgents: 1,
+            totalBookings: 3,
+            confirmedBookings: 2,
+            pendingBookings: 1,
+            cancelledBookings: 0,
+            confirmedAmountPaise: 100000,
+            commissionCutPaise: 10000,
+            netPayablePaise: 90000,
+          },
+        },
+      };
+    }
+    if (path.startsWith("/operator/agents?")) {
+      return { data: [] };
+    }
+    return { data: { page: 1, pages: 1, bookings: [], totals: [] } };
+  });
+
+  render(
+    <AgentRecordsPage
+      staff={[
+        {
+          _id: "staff-som",
+          name: "som",
+          email: "som@aibus.test",
+          role: "booking_staff",
+          active: true,
+          commissionType: "Percent",
+          commissionRate: 1000,
+        },
+      ]}
+    />,
+  );
+
+  expect(await screen.findByText(/Agent Commission Cut/i)).toBeTruthy();
+  expect(screen.getByText(/2 confirmed/i)).toBeTruthy();
+  expect(screen.getByText(/- ₹100\.00/)).toBeTruthy();
+  expect(screen.getAllByText(/₹900\.00/)).toHaveLength(2);
+});

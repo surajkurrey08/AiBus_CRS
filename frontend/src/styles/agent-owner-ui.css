@@ -1,0 +1,351 @@
+/* Owner-panel visual system for Agent & Booking Staff workspace */
+.agent-owner-page {
+  --owner-red: #a41015;
+  --owner-red-dark: #850e10;
+  --owner-tint: #fbeceb;
+  --owner-border: #eadada;
+  --accent: #a41015;
+  --accent-deep: #850e10;
+  --accent-soft: #fbeceb;
+  --brand-accent: #a41015;
+  --brand-ink: #850e10;
+  --brand-soft: #fbeceb;
+  display: block;
+  min-height: 100dvh;
+  background: linear-gradient(180deg, #fdfafa 0%, #f7f3f3 100%);
+  color: #1c1414;
+  font-size: 12.5px;
+  line-height: 1.38;
+}
+
+.agent-owner-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 4px clamp(12px, 2.5vw, 24px);
+  border-top: 3px solid var(--owner-red);
+  border-bottom: 1px solid var(--owner-border);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 10px rgba(133, 14, 16, 0.05);
+}
+
+.agent-owner-brand-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.agent-owner-logo {
+  width: clamp(78px, 7.2vw, 94px);
+  height: auto;
+  margin-block: -12px;
+  display: block;
+  object-fit: contain;
+}
+
+.agent-owner-portal-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--owner-tint);
+  color: var(--owner-red-dark);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.agent-owner-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.agent-owner-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  color: #544646;
+  text-decoration: none;
+  font-size: 12.5px;
+  font-weight: 650;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.agent-owner-nav a:hover,
+.agent-owner-nav a:focus-visible,
+.agent-owner-nav a.is-active {
+  background: var(--owner-tint);
+  color: var(--owner-red);
+}
+
+.agent-owner-header-right {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.agent-owner-page .live {
+  background: #f2fbf6;
+  border: 1px solid #ccebd9;
+  color: #166534;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.agent-owner-page .account {
+  min-height: 32px;
+  padding: 3px 8px;
+  border: 1px solid var(--owner-border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.agent-owner-page .account:hover {
+  border-color: var(--owner-red);
+  background: #fff9f9;
+}
+
+.agent-owner-page .avatar {
+  background: var(--owner-tint);
+  color: var(--owner-red-dark);
+  width: 26px;
+  height: 26px;
+  font-size: 11px;
+}
+
+.agent-owner-page .header-popover {
+  top: calc(100% + 6px);
+  right: 0;
+}
+
+.agent-owner-main {
+  width: min(1440px, calc(100% - 20px));
+  margin: 8px auto 0;
+  padding: 0 0 18px !important;
+}
+
+.agent-owner-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background:
+    linear-gradient(
+      142deg,
+      rgba(255, 255, 255, 0.08) 0 42%,
+      transparent 42.2%
+    ),
+    linear-gradient(120deg, #900e12 0%, #a41015 62%, #750a0d 100%);
+  color: #ffffff;
+  box-shadow:
+    0 6px 16px rgba(133, 14, 16, 0.14),
+    0 2px 5px rgba(133, 14, 16, 0.08);
+}
+
+.agent-owner-hero-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.agent-owner-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.agent-owner-hero h1 {
+  margin: 1px 0 0;
+  font-size: clamp(16px, 1.8vw, 20px);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.agent-owner-hero p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.agent-owner-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-owner-date-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #1c1414;
+  font-size: 12px;
+}
+
+.agent-owner-date-pill svg {
+  color: var(--owner-red);
+}
+
+.agent-owner-date-pill input {
+  border: 0;
+  background: transparent;
+  color: #1c1414;
+  font: inherit;
+  font-weight: 600;
+  outline: none;
+}
+
+.agent-owner-hero-btn {
+  min-height: 30px !important;
+  padding: 4px 11px !important;
+  font-size: 12px !important;
+  border-radius: 7px !important;
+  background: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.92) !important;
+  color: var(--owner-red-dark) !important;
+  box-shadow: 0 3px 10px rgba(37, 0, 0, 0.12);
+}
+
+.agent-owner-hero-btn:hover:not(:disabled) {
+  background: #fff5f5 !important;
+  color: var(--owner-red) !important;
+}
+
+.agent-owner-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.agent-owner-metric-card {
+  display: grid;
+  gap: 3px;
+  padding: 9px 11px;
+  border: 1px solid var(--owner-border);
+  border-radius: 9px;
+  background: #ffffff;
+  color: #5c504f;
+  font-size: 11.5px;
+  box-shadow: 0 2px 8px rgba(133, 14, 16, 0.04);
+}
+
+.agent-owner-metric-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--owner-red);
+}
+
+.agent-owner-metric-top svg {
+  padding: 5px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--owner-tint);
+  color: var(--owner-red);
+}
+
+.agent-owner-metric-card strong {
+  color: #1c1414;
+  font-size: 18px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-owner-page .panel {
+  margin-top: 8px;
+  background: #ffffff;
+  border: 1px solid var(--owner-border);
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(133, 14, 16, 0.04);
+}
+
+.agent-owner-page .panel-heading {
+  padding: 10px 14px;
+  border-bottom: 1px solid #f0e4e4;
+  background: #fdf9f9;
+  border-radius: 10px 10px 0 0;
+}
+
+.agent-owner-page .panel-heading h2,
+.agent-owner-page .panel-heading h3 {
+  font-size: 14px;
+  color: #1c1414;
+}
+
+.agent-owner-page .btn.primary {
+  background: var(--owner-red);
+  border-color: var(--owner-red-dark);
+  color: #ffffff;
+}
+
+.agent-owner-page .btn.primary:hover:not(:disabled) {
+  background: var(--owner-red-dark);
+}
+
+.agent-owner-page .text-btn {
+  color: var(--owner-red);
+}
+
+.agent-owner-page .table-scroll th {
+  background: #fdf6f6;
+  color: #5c504f;
+  font-size: 11.5px;
+  border-bottom-color: var(--owner-border);
+}
+
+.agent-owner-page .table-scroll td {
+  padding: 8px 10px;
+  font-size: 12px;
+  border-bottom-color: #f3e8e8;
+}
+
+.agent-owner-page .counter-nav-pill.active {
+  color: var(--owner-red);
+  border-color: var(--owner-border);
+}
+
+.agent-owner-page .counter-tab-badge {
+  background: var(--owner-red);
+}
+
+.agent-owner-page .app-footer {
+  margin-top: 12px;
+  padding: 8px 4px;
+  color: #6b5b5b;
+  font-size: 11px;
+}
+
+@media (max-width: 820px) {
+  .agent-owner-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

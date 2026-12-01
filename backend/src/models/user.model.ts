@@ -41,6 +41,11 @@ export const User = model(
     },
     commissionRate: { type: Number, default: 500 },
     salesPartnerId: { type: objectId },
+    dailyBookingLimitPaise: { type: Number, default: 300000, min: 0 },
+    bookingLimitPaise: { type: Number, min: 0 },
+    bookingLimitRevision: { type: Number, default: 0 },
+    bookingAllowanceDay: String,
+    bookingAllowancePaise: { type: Number, default: 0, min: 0 },
   },
   [
     { keys: { operatorId: 1, salesPartnerId: 1 } },

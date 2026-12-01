@@ -115,6 +115,7 @@ export interface CounterBooking {
   source: string;
   totalPaise: number;
   version: number;
+  canCancel?: boolean;
   passengers: CounterPassenger[];
   contact?: { phone: string; email?: string };
   gst?: { number: string; company: string; address: string };

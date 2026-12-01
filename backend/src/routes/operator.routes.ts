@@ -1,4 +1,5 @@
 import { strongPassword, phoneNumber } from "../validators/account-input.schemas.js";
+import { bookingAllowance, changeBookingAllowance, isBookingAgent } from "../services/agent-booking-limit.service.js";
 import { requestCancellation } from "../services/cancellation.service.js";
 import { Router, type Request, type Response } from "express";
 
@@ -99,7 +100,7 @@ async function owned(
   req: Request,
   recordId: string,
 ): Promise<any> {
-  const result = await model.findOne({ _id: recordId, ...tenant(req) }).lean();
+  const result = await model.findOne({ _id: recordId, ...tenant(req), ...(model === M.Booking && isBookingAgent(req.auth.role) ? { createdByUserId: req.auth.userId } : {}) }).lean();
   if (!result) fail(404, "NOT_FOUND", "Record not found");
   return result!;
 }
@@ -281,6 +282,23 @@ export function operatorRouter(config: Config) {
     }
   });
   router.use(counterRouter(config));
+  router.get("/my-booking-limit", asyncRoute(async (req, res) => {
+    if (!isBookingAgent(req.auth.role)) fail(403, "FORBIDDEN", "Agent access required");
+    ok(res, await bookingAllowance(tenant(req).operatorId, req.auth.userId));
+  }));
+  router.get("/my-booking-records", asyncRoute(async (req, res) => {
+    if (!isBookingAgent(req.auth.role)) fail(403, "FORBIDDEN", "Agent access required");
+    ok(res, await bookingRecords(tenant(req).operatorId, req.query, { staffUserId: req.auth.userId }, true));
+  }));
+  router.get("/staff/:id/booking-limit", asyncRoute(async (req, res) => {
+    if (req.auth.role !== "operator_admin") fail(403, "FORBIDDEN", "Operator admin access required");
+    ok(res, await bookingAllowance(tenant(req).operatorId, parseId(req)));
+  }));
+  router.patch("/staff/:id/booking-limit", asyncRoute(async (req, res) => {
+    const money = z.number().int().min(0).max(100000000);
+    const body = z.object({ limitPaise: money.nullable().optional(), restorePaise: money.positive().optional(), receivedPaise: money.optional(), reference: z.string().trim().min(5).max(240), revision: z.number().int().min(0) }).strict().refine(v => v.limitPaise !== undefined || v.restorePaise !== undefined, "Choose a limit or restore amount").refine(v => !v.restorePaise || v.receivedPaise !== undefined, "Record the received remittance amount before restoring allowance").parse(req.body);
+    ok(res, await changeBookingAllowance(req.auth, parseId(req), body));
+  }));
   router.get(
     "/profile",
     permit("read"),
@@ -1040,6 +1058,7 @@ export function operatorRouter(config: Config) {
         filter: any = { ...tenant(req) };
       if (p.status) filter.status = p.status;
       if (p.tripId) filter.tripId = p.tripId;
+      if (isBookingAgent(req.auth.role)) filter.createdByUserId = req.auth.userId;
       if (p.journeyDate) {
         const trips = await M.Trip.find({
           ...tenant(req),
@@ -1123,7 +1142,18 @@ export function operatorRouter(config: Config) {
         .object({ reason: text.default("Cancelled by operator") })
         .strict()
         .parse(req.body ?? {});
-      ok(res, await cancelBookingDirect(req.auth, parseId(req), reason));
+      const scopeFilter = isBookingAgent(req.auth.role)
+        ? {
+            createdByUserId: req.auth.userId,
+            bookedByVehicleOwner: { $ne: true },
+          }
+        : undefined;
+      ok(
+        res,
+        await cancelBookingDirect(req.auth, parseId(req), reason, {
+          scopeFilter,
+        }),
+      );
     }),
   );
   router.get(

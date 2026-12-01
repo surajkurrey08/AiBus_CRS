@@ -28,6 +28,7 @@ import {
   PanelLeftClose,
   Plus,
   Printer,
+  RefreshCw,
   Route,
   Settings,
   ShieldCheck,
@@ -53,6 +54,7 @@ import {
 } from "recharts";
 import { api, downloadRevenue } from "../api/client.ts";
 import { BookingRecords } from "../components/BookingRecords.tsx";
+import { BookingAllowance } from "../features/agents/BookingAllowance";
 import {
   Badge,
   DataTable,
@@ -78,6 +80,7 @@ import {
 import { SeatInventory } from "../features/inventory/SeatInventory.tsx";
 import { AgentsPage } from "../features/agents/AgentsPage.tsx";
 import { AgentRecordsPage } from "../features/agents/AgentRecordsPage.tsx";
+import { AgentCommissionOverviewPanel } from "../features/agents/AgentCommissionOverviewPanel.tsx";
 import { TripCalendar } from "../features/trips/TripCalendar.tsx";
 import { CarMaster } from "../features/car-master/CarMaster";
 import { VehicleOwnersPage } from "../features/vehicle-owner/VehicleOwnersPage";
@@ -86,6 +89,7 @@ import { VehicleLayoutEditor } from "../features/car-layout/VehicleLayoutEditor"
 import { AreaMaster } from "../features/area/AreaMaster";
 import "../styles/base.css";
 import "../styles/theme.css";
+import "../styles/agent-owner-ui.css";
 import { normalize } from "../utils/normalize.ts";
 import {
   canOpenWorkspacePage,
@@ -314,6 +318,28 @@ function Dashboard() {
       },
     });
   };
+  const cancelBookingModal = (record: Row) =>
+    setForm({
+      title: "Cancel ticket",
+      fields: ["reason"],
+      save: async (values) => {
+        const cancelEndpoint =
+          ws.user.role === "agent"
+            ? `/agent/bookings/${record._id || record.id}/cancel`
+            : `/operator/bookings/${record._id || record.id}/cancel`;
+        await api(cancelEndpoint, {
+          method: "POST",
+          body: JSON.stringify({
+            reason: String(values.reason || "").trim() || "Cancelled",
+          }),
+        });
+        setForm(null);
+        setDetail(null);
+        await ws.refresh();
+        notify("Ticket cancelled and seats released for rebooking.");
+      },
+    });
+
   const bookingCols: [string, string][] = [
     ["id", "Booking ID"],
     ["passenger", "Passenger"],
@@ -322,10 +348,97 @@ function Dashboard() {
     ["fare", "Amount"],
     ["status", "Status"],
   ];
+  const agentNavItems = [0, 6, 7].filter((i) => canOpenPage(i));
+  const agentConfirmedCount = bookings.filter((b) => b.status === "Confirmed").length;
+  const agentOtherCount = bookings.length - agentConfirmedCount;
+  const agentConfirmedAmount = bookings
+    .filter((b) => b.status === "Confirmed")
+    .reduce((sum, b) => sum + Number(b.fare || 0), 0);
   return (
     <div
-      className={`app workspace-crs ${collapsed || standalone ? "sidebar-collapsed" : ""} ${page === 6 ? "is-booking-counter" : ""}`}
+      className={`app workspace-crs ${agentWorkspace ? "agent-owner-page" : ""} ${collapsed || standalone ? "sidebar-collapsed" : ""} ${page === 6 ? "is-booking-counter" : ""}`}
     >
+      {agentWorkspace ? (
+        <header className="agent-owner-header">
+          <a
+            className="agent-owner-brand-group"
+            href="#overview"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate(0);
+            }}
+          >
+            <img
+              className="agent-owner-logo"
+              src="/CRS.png"
+              alt="CRS — Central Reservation System"
+            />
+            <span className="agent-owner-portal-tag">Agent</span>
+          </a>
+          <nav
+            id="workspace-navigation"
+            className="agent-owner-nav"
+            aria-label="Workspace navigation"
+          >
+            {agentNavItems.map((i) => {
+              const [, Icon] = nav[i];
+              const caption = i === 0 ? "Bookings" : navCaptions[i];
+              return (
+                <a
+                  key={i}
+                  aria-label={pageLabel(i)}
+                  title={pageLabel(i)}
+                  aria-current={page === i ? "page" : undefined}
+                  className={page === i ? "is-active" : undefined}
+                  href={`#${pagePaths[i]}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate(i);
+                  }}
+                >
+                  <Icon size={16} aria-hidden="true" />
+                  <span>{caption}</span>
+                </a>
+              );
+            })}
+          </nav>
+          <div className="agent-owner-header-right">
+            <span className="live">
+              <i />
+              {ws.error ? "Connection requires attention" : "Operator API connected"}
+            </span>
+            <button
+              className="account"
+              onClick={() => {
+                setAccount(!account);
+                setNotifications(false);
+              }}
+            >
+              <span className="avatar">
+                {ws.user.name
+                  .split(" ")
+                  .map((part) => part[0])
+                  .slice(0, 2)
+                  .join("")}
+              </span>
+              <span>
+                <strong>{ws.user.name}</strong>
+                <small>{workspaceRoleLabel(ws.user.role)}</small>
+              </span>
+              <ChevronDown size={14} />
+            </button>
+            {account && (
+              <div className="header-popover account-pop">
+                <strong>{profile.company}</strong>
+                <p>Operator ID · {ws.user.operatorId}</p>
+                <button className="text-btn" onClick={ws.logout}>
+                  Sign out
+                </button>
+              </div>
+            )}
+          </div>
+        </header>
+      ) : (
       <aside className="sidebar" id="workspace-sidebar">
         <a
           className="brand"
@@ -437,7 +550,9 @@ function Dashboard() {
           </button>
         </div>
       </aside>
-      <div className="main-shell">
+      )}
+      <div className={agentWorkspace ? "agent-owner-shell" : "main-shell"}>
+        {!agentWorkspace && (
         <header className="topbar">
           <div className="breadcrumb">
             {!standalone && <button
@@ -568,8 +683,64 @@ function Dashboard() {
             </div>
           )}
         </header>
-        <main className={standalone && page === 4 ? "standalone-layouts" :
-          standalone && page === 15 ? "standalone-masters" : undefined}>
+        )}
+        <main className={agentWorkspace ? "agent-owner-main" : standalone && page === 4 ? "standalone-layouts" : standalone && page === 15 ? "standalone-masters" : undefined}>
+          {agentWorkspace ? (
+            <div className="agent-owner-hero">
+              <div className="agent-owner-hero-copy">
+                <span className="agent-owner-eyebrow">
+                  {profile.company.toUpperCase()} · {ws.user.operatorId?.slice(-8)}
+                </span>
+                <h1>
+                  {page === 0 ? "Agent Bookings Portal" : pageLabel(page)}
+                </h1>
+                <p>
+                  {ws.user.name} ·{" "}
+                  {page === 0
+                    ? "Find booking records, manage tickets, and cancel seats."
+                    : descriptions[page]}
+                </p>
+              </div>
+              <div className="agent-owner-hero-actions">
+                {page === 0 && (
+                  <label className="agent-owner-date-pill">
+                    <CalendarDays size={15} />
+                    <input
+                      aria-label="Journey date"
+                      type="date"
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                    />
+                  </label>
+                )}
+                {page === 0 && permitted("bookings:write") ? (
+                  <button
+                    type="button"
+                    className="btn secondary agent-owner-hero-btn"
+                    onClick={newBooking}
+                  >
+                    <Ticket size={15} /> New booking
+                  </button>
+                ) : page !== 0 ? (
+                  <button
+                    type="button"
+                    className="btn secondary agent-owner-hero-btn"
+                    onClick={() => navigate(0)}
+                  >
+                    <LayoutDashboard size={15} /> Back to bookings
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn secondary agent-owner-hero-btn"
+                  onClick={() => void ws.refresh()}
+                >
+                  <RefreshCw size={15} /> Refresh
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
           <div className="page-heading">
             <div>
               <div className="eyebrow">
@@ -635,9 +806,12 @@ function Dashboard() {
             </span>
             <span className="today-pill">{date}</span>
           </div>
+            </>
+          )}
           {page === 0 && !ws.demo && ws.user.role === "agent" && (
             <Panel title="Booking history">
               <BookingRecords
+                initialAllHistory
                 load={api}
                 path="/agent/booking-records"
                 cancelPath="/agent/bookings"
@@ -650,15 +824,50 @@ function Dashboard() {
               </details>
             </Panel>
           )}
+          {page === 0 && agentWorkspace && (
+            <section aria-label="Agent summary" className="agent-owner-metrics">
+              <div className="agent-owner-metric-card">
+                <span className="agent-owner-metric-top">
+                  <Ticket size={16} aria-hidden="true" />
+                </span>
+                <strong>{bookings.length}</strong>
+                <span>Recorded bookings</span>
+              </div>
+              <div className="agent-owner-metric-card">
+                <span className="agent-owner-metric-top">
+                  <TicketCheck size={16} aria-hidden="true" />
+                </span>
+                <strong>{agentConfirmedCount}</strong>
+                <span>Confirmed tickets</span>
+              </div>
+              <div className="agent-owner-metric-card">
+                <span className="agent-owner-metric-top">
+                  <TicketX size={16} aria-hidden="true" />
+                </span>
+                <strong>{agentOtherCount}</strong>
+                <span>Pending / cancelled</span>
+              </div>
+              <div className="agent-owner-metric-card">
+                <span className="agent-owner-metric-top">
+                  <IndianRupee size={16} aria-hidden="true" />
+                </span>
+                <strong>{money(agentConfirmedAmount)}</strong>
+                <span>Confirmed amount</span>
+              </div>
+            </section>
+          )}
+          {page === 0 && agentWorkspace && !ws.demo && <BookingAllowance agencyAgent={ws.user.role === "agent"} />}
           {page === 0 && agentWorkspace && (ws.demo || ws.user.role !== "agent") && (
             <Panel title="Booking history">
+              {!ws.demo ? <BookingRecords initialAllHistory load={api} path="/operator/my-booking-records" cancelPath="/operator/bookings" onCancelled={() => void ws.refresh()} /> :
               <DataTable
                 rows={bookings}
                 journeyDate={date}
                 columns={bookingCols}
                 title="bookings"
                 onView={setDetail}
-              />
+                onCancel={!ws.demo && permitted("bookings:write") ? cancelBookingModal : undefined}
+              />}
             </Panel>
           )}
           {page === 0 && !agentWorkspace && (
@@ -945,6 +1154,9 @@ function Dashboard() {
                   </Panel>
                 </div>
               </div>
+              {!ws.demo && permitted("agents:read") && permitted("finance:read") && (
+                <AgentCommissionOverviewPanel onManageAgents={() => navigate(8)} />
+              )}
               <div className="section-heading">
                 <h3>
                   Recent bookings <span className="count">Today</span>
@@ -1077,7 +1289,7 @@ function Dashboard() {
           {page === 15 && <MasterHub onOpen={navigate} />}
           {page === 16 && permitted("finance:read") && <FinanceHub />}
           <footer className="app-footer">
-            <span>© 2026 Aibus · Operator workspace</span>
+            <span>{agentWorkspace ? "© 2026 CRS · Agent Portal" : "© 2026 Aibus · Operator workspace"}</span>
             <span>
               <ShieldCheck size={12} />
               Built for journeys that matter.
@@ -1125,8 +1337,9 @@ function Dashboard() {
               <Badge value={detail.status || "Active"} />
             </div>
 
-            {page === 4 &&
+            {(page === 0 || page === 4) &&
               !ws.demo &&
+              ws.user.role !== "agent" &&
               permitted("bookings:write") &&
               detail.status === "Pending payment" && (
                 <div style={{ margin: "10px 0" }}>

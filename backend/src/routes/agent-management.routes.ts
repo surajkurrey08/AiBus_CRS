@@ -7,6 +7,7 @@ import { bookingRecords } from "../services/booking-records.service.js";
 import {
   agentDetails,
   agentPerformance,
+  agentCommissionSummary,
   agentBookingReport,
   ownedAgent,
 } from "../services/agent.service.js";
@@ -36,6 +37,16 @@ export function agentManagementRouter() {
     asyncRoute(async (req, res) =>
       ok(res, await agentPerformance(req.auth.operatorId!)),
     ),
+  );
+  router.get(
+    "/summary",
+    permit("finance:read"),
+    asyncRoute(async (req, res) => {
+      if (req.auth.agentId || ["agent", "booking_staff"].includes(req.auth.role))
+        fail(403, "FORBIDDEN", "Operator access required");
+      res.setHeader("Cache-Control", "no-store");
+      ok(res, await agentCommissionSummary(req.auth.operatorId!, req.query));
+    }),
   );
   router.get(
     "/",

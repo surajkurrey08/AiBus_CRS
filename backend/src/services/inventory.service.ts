@@ -1,4 +1,5 @@
 import { phoneNumber } from "../validators/account-input.schemas.js";
+import { reserveBookingAllowance, notifyLimitReached } from "./agent-booking-limit.service.js";
 import { postDuplicateCapture } from "./payment-exception.service.js";
 import { partnerCommission } from "./commission.service.js";
 import { postCapturedBooking, type AccountSpec } from "./ledger.service.js";
@@ -374,6 +375,8 @@ export async function createBooking(
     idempotencyKey: key,
   }).lean();
   if (prior) {
+    if (["agent", "booking_staff"].includes(auth.role) && String(prior.createdByUserId) !== auth.userId)
+      fail(409, "IDEMPOTENCY_CONFLICT", "This booking request key is unavailable");
     if (auth.agentId && String(prior.agentId) !== auth.agentId)
       fail(
         409,
@@ -516,7 +519,10 @@ export async function createBooking(
         pricing,
         input.salesPartnerId,
         session,
+        channel,
       );
+      if (channel !== "external" && channel !== "customer")
+        await reserveBookingAllowance(auth, pricing.totalPaise, session);
       const [booking] = await Booking.create(
         [
           {
@@ -626,6 +632,7 @@ export async function createBooking(
       }
     });
   } catch (error) {
+    if ((error as { code?: string }).code === "AGENT_BOOKING_LIMIT") await notifyLimitReached(auth);
     if (
       (error as { code?: number | string }).code === 11000 ||
       (error as { code?: string }).code === "HOLD_EXPIRED"
@@ -644,7 +651,11 @@ export async function createBooking(
           "IDEMPOTENCY_CONFLICT",
           "This booking request key is unavailable",
         );
-      if (duplicate?.requestHash === requestHash) return duplicate;
+      if (duplicate?.requestHash === requestHash) {
+        if (["agent", "booking_staff"].includes(auth.role) && String(duplicate.createdByUserId) !== auth.userId)
+          fail(409, "IDEMPOTENCY_CONFLICT", "This booking request key is unavailable");
+        return duplicate;
+      }
     }
     throw error;
   }
@@ -656,7 +667,7 @@ export async function createBooking(
 export async function confirmDirectBooking(auth: Principal, bookingId: string) {
   if (!auth.permissions.includes("bookings:write"))
     fail(403, "FORBIDDEN", "Booking confirmation permission is required");
-  if (auth.agentId || ["agent", "booking_staff"].includes(auth.role))
+  if (auth.agentId || auth.role === "agent")
     fail(
       403,
       "OPERATOR_REQUIRED",
@@ -769,10 +780,27 @@ export async function cancelBookingDirect(
     alreadyCancelled?: boolean;
   } | null = null;
 
+  const callerScope =
+    !options?.fleetOwnerId && auth.role === "booking_staff"
+      ? {
+          createdByUserId: auth.userId,
+          bookedByVehicleOwner: { $ne: true },
+          agentId: { $exists: false },
+          source: { $ne: "customer" },
+        }
+      : !options?.fleetOwnerId && auth.role === "agent"
+        ? {
+            createdByUserId: auth.userId,
+            bookedByVehicleOwner: { $ne: true },
+            source: "agent",
+          }
+        : {};
+
   await mongoose.connection.transaction(async (session) => {
     const booking: any = await Booking.findOne({
       _id: bookingId,
       operatorId: auth.operatorId,
+      ...callerScope,
       ...(options?.scopeFilter || {}),
     }).session(session);
     if (!booking) fail(404, "NOT_FOUND", "Booking not found");

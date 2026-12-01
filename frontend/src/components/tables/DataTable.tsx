@@ -1,4 +1,4 @@
-﻿import {
+import {
   ArrowUpRight,
   ChevronDown,
   ChevronLeft,
@@ -22,6 +22,7 @@ export function DataTable({
   columns,
   onView,
   onEdit,
+  onCancel,
   title = "records",
   exportable = false,
   actionLabel = "View details",
@@ -36,6 +37,7 @@ export function DataTable({
   columns: [string, string][];
   onView?: (r: Row) => void;
   onEdit?: (r: Row) => void;
+  onCancel?: (r: Row) => void;
   title?: string;
   exportable?: boolean;
   actionLabel?: string;
@@ -285,16 +287,30 @@ export function DataTable({
                     )}
                   </td>
                 ))}
-                {(onView || onEdit) && (
+                {(onView || onEdit || onCancel) && (
                   <td>
                     <div className="row-actions">
-                      <button
-                        className="text-btn"
-                        onClick={() => (onView ? onView(r) : onEdit?.(r))}
-                      >
-                        {onView ? actionLabel : "Edit"}
-                        <ArrowUpRight size={13} />
-                      </button>
+                      {(onView || onEdit) && (
+                        <button
+                          className="text-btn"
+                          onClick={() => (onView ? onView(r) : onEdit?.(r))}
+                        >
+                          {onView ? actionLabel : "Edit"}
+                          <ArrowUpRight size={13} />
+                        </button>
+                      )}
+                      {onCancel &&
+                        ["Confirmed", "Pending payment"].includes(
+                          String(r.status),
+                        ) && (
+                          <button
+                            type="button"
+                            className="btn secondary booking-cancel-btn"
+                            onClick={() => onCancel(r)}
+                          >
+                            Cancel ticket
+                          </button>
+                        )}
                       {onView && onEdit && (
                         <button
                           className="icon-btn"

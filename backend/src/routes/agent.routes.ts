@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Config } from "../config/env.js";
 import * as M from "../models/index.js";
 import { bookingRecords } from "../services/booking-records.service.js";
+import { bookingAllowance } from "../services/agent-booking-limit.service.js";
 import {
   asyncRoute,
   dateOnly,
@@ -85,6 +86,9 @@ const publicSeats = (seats: any[]) =>
   }));
 export function agentRouter(config: Config) {
   const router = Router();
+  router.get("/booking-limit", requireCapability("bookings"), asyncRoute(async (req, res) => {
+    ok(res, await bookingAllowance(req.auth.operatorId!, req.auth.userId));
+  }));
   router.use((req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     if (!req.auth.agentId || req.auth.role !== "agent")
@@ -346,6 +350,7 @@ export function agentRouter(config: Config) {
       const p = agentBookingQuery.parse(req.query),
         filter = {
           ...agencyBookingScope(req.auth.operatorId!, req.auth.agentId!),
+          createdByUserId: req.auth.userId,
           ...createdDuring(p),
           ...(p.status ? { status: p.status } : {}),
           ...(p.paymentStatus ? { paymentStatus: p.paymentStatus } : {}),
@@ -456,7 +461,12 @@ export function agentRouter(config: Config) {
         .object({ reason: text.default("Cancelled by agent") })
         .strict()
         .parse(req.body ?? {});
-      const scope = agencyBookingScope(req.auth.operatorId!, req.auth.agentId!);
+      const scope = {
+        ...agencyBookingScope(req.auth.operatorId!, req.auth.agentId!),
+        createdByUserId: req.auth.userId,
+        bookedByVehicleOwner: { $ne: true },
+        source: "agent",
+      };
       ok(
         res,
         await cancelBookingDirect(req.auth, id.parse(req.params.id), reason, {
@@ -521,7 +531,7 @@ export function agentRouter(config: Config) {
   );
   router.get("/booking-records", asyncRoute(async (req, res) => {
     const agency = await authorizeAgent(req.auth, "bookings");
-    ok(res, await bookingRecords(req.auth.operatorId!, req.query, { agentId: req.auth.agentId! },
+    ok(res, await bookingRecords(req.auth.operatorId!, req.query, { staffUserId: req.auth.userId },
       agency.permissions.includes("commissions")));
   }));
   router.get(

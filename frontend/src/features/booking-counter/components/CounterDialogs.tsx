@@ -14,6 +14,7 @@ export function ConfirmAction({
   title,
   description,
   action,
+  extraAction,
   busy = false,
   onConfirm,
   onClose,
@@ -22,6 +23,7 @@ export function ConfirmAction({
   title: string;
   description: string;
   action: string;
+  extraAction?: { label: string; onClick: () => void };
   busy?: boolean;
   onConfirm: () => void;
   onClose: () => void;
@@ -37,7 +39,21 @@ export function ConfirmAction({
         <button className="btn" autoFocus disabled={busy} onClick={onClose}>
           Go back
         </button>
-        <button className="btn primary" disabled={busy} onClick={onConfirm}>
+        {extraAction && (
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy}
+            onClick={extraAction.onClick}
+          >
+            {busy ? "Working…" : extraAction.label}
+          </button>
+        )}
+        <button
+          className={extraAction ? "btn" : "btn primary"}
+          disabled={busy}
+          onClick={onConfirm}
+        >
           {busy ? "Working…" : action}
         </button>
       </div>

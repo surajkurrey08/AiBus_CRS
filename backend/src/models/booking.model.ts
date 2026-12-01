@@ -69,5 +69,6 @@ export const Booking = model(
     { keys: { operatorId: 1, tripId: 1, status: 1 } },
     { keys: { operatorId: 1, createdAt: -1 } },
     { keys: { operatorId: 1, agentId: 1, createdAt: -1 } },
+    { keys: { operatorId: 1, createdByUserId: 1, createdAt: -1 } },
   ],
 );

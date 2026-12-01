@@ -812,5 +812,123 @@ describe("Operator Car Trip Master Scheduling Integration", () => {
       (b: { id: string }) => String(b.id) === String(opOnlyBooking.body.data._id),
     );
     expect(opHistoryRow?.canCancel).toBe(false);
+
+    // Internal counter staff (booking_staff, displayed as Agent without agency) can confirm cash booking
+    const somStaff = await M.User.create({
+      operatorId: operator._id,
+      role: "booking_staff",
+      name: "Som Counter Agent",
+      email: "som.staff@carcrs.test",
+      commissionType: "Percent",
+      commissionRate: 1000,
+      passwordHash: opUserHash!.passwordHash,
+      active: true,
+    });
+    const staffLogin = await request(app)
+      .post("/api/v1/auth/login")
+      .set("X-Aibus-Client", "operator")
+      .send({ email: "som.staff@carcrs.test", password: "SecurePass123!" });
+    expect(staffLogin.status).toBe(200);
+    const staffToken = staffLogin.body.data.accessToken;
+    const staffHold = await request(app)
+      .post(`/api/v1/operator/trips/${ownedTripId}/holds`)
+      .set("Authorization", `Bearer ${staffToken}`)
+      .send({ seats: ["2M"] });
+    expect(staffHold.status).toBe(201);
+    const staffBooking = await request(app)
+      .post("/api/v1/operator/bookings")
+      .set("Authorization", `Bearer ${staffToken}`)
+      .set("Idempotency-Key", "staff-cash-confirm-0001")
+      .send({
+        tripId: ownedTripId,
+        holdId: staffHold.body.data.holdId,
+        passengers: [{ seat: "2M", name: "Staff Passenger", phone: "9876543218" }],
+        contact: { phone: "9876543218" },
+      });
+    expect(staffBooking.status).toBe(201);
+    const staffConfirm = await request(app)
+      .post(`/api/v1/operator/bookings/${staffBooking.body.data._id}/confirm-direct`)
+      .set("Authorization", `Bearer ${staffToken}`);
+    expect(staffConfirm.status).toBe(200);
+    expect(staffConfirm.body.data.status).toBe("Confirmed");
+    expect(staffConfirm.body.data.pnr).toBeTruthy();
+
+    // Operator panel agent summary & staff booking-records show booking count and commission cut
+    const summaryRes = await request(app)
+      .get("/api/v1/operator/agents/summary")
+      .set("Authorization", `Bearer ${token}`);
+    expect(summaryRes.status).toBe(200);
+    const somSummary = summaryRes.body.data.agents.find(
+      (entry: { id: string }) => entry.id === String(somStaff._id),
+    );
+    expect(somSummary).toMatchObject({
+      kind: "staff",
+      confirmedBookings: 1,
+      totalBookings: 1,
+    });
+    expect(somSummary.confirmedAmountPaise).toBeGreaterThan(0);
+    expect(somSummary.commissionCutPaise).toBeGreaterThan(0);
+    expect(somSummary.netPayablePaise).toBe(
+      somSummary.confirmedAmountPaise - somSummary.commissionCutPaise,
+    );
+
+    const staffRecordsRes = await request(app)
+      .get(`/api/v1/operator/staff/${somStaff._id}/booking-records?page=1`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(staffRecordsRes.status).toBe(200);
+    expect(staffRecordsRes.body.data.totals[0]).toMatchObject({
+      commissionPaise: somSummary.commissionCutPaise,
+      netPayablePaise: somSummary.netPayablePaise,
+    });
+
+    // Staff cannot query operator-wide agent summary
+    const staffSummaryAttempt = await request(app)
+      .get("/api/v1/operator/agents/summary")
+      .set("Authorization", `Bearer ${staffToken}`);
+    expect(staffSummaryAttempt.status).toBe(403);
+
+    // Agent (booking_staff and external agent) can ONLY cancel own bookings, NOT operator/owner bookings
+    const staffCounterBookings = await request(app)
+      .get(`/api/v1/operator/counter/trips/${ownedTripId}/bookings`)
+      .set("Authorization", `Bearer ${staffToken}`);
+    expect(staffCounterBookings.status).toBe(200);
+    expect(staffCounterBookings.body.data.bookings.map((b: { id: string }) => b.id)).toEqual([
+      String(staffBooking.body.data._id),
+    ]);
+
+    const staffCancelOpAttempt = await request(app)
+      .post(`/api/v1/operator/bookings/${opOnlyBooking.body.data._id}/cancel`)
+      .set("Authorization", `Bearer ${staffToken}`)
+      .send({ reason: "Agent should not cancel operator booking" });
+    expect(staffCancelOpAttempt.status).toBe(404);
+
+    const agentCancelOpAttempt = await request(app)
+      .post(`/api/v1/agent/bookings/${opOnlyBooking.body.data._id}/cancel`)
+      .set("Authorization", `Bearer ${agentToken}`)
+      .send({ reason: "External agent should not cancel operator booking" });
+    expect(agentCancelOpAttempt.status).toBe(404);
+
+    const staffCancelOwnerAttempt = await request(app)
+      .post(`/api/v1/operator/bookings/${bookingRes.body.data._id}/cancel`)
+      .set("Authorization", `Bearer ${staffToken}`)
+      .send({ reason: "Agent should not cancel owner booking" });
+    expect(staffCancelOwnerAttempt.status).toBe(404);
+
+    const agentCancelOwnerAttempt = await request(app)
+      .post(`/api/v1/agent/bookings/${bookingRes.body.data._id}/cancel`)
+      .set("Authorization", `Bearer ${agentToken}`)
+      .send({ reason: "External agent should not cancel owner booking" });
+    expect(agentCancelOwnerAttempt.status).toBe(404);
+
+    // Booking staff CAN cancel their own confirmed booking
+    const staffCancelOwn = await request(app)
+      .post(`/api/v1/operator/bookings/${staffBooking.body.data._id}/cancel`)
+      .set("Authorization", `Bearer ${staffToken}`)
+      .send({ reason: "Agent cancelled own booking" });
+    expect(staffCancelOwn.status).toBe(200);
+    expect(staffCancelOwn.body.data).toMatchObject({
+      status: "Cancelled",
+      releasedSeats: ["2M"],
+    });
   });
 });

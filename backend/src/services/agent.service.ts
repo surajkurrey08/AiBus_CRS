@@ -1,6 +1,7 @@
 import { partnerRolePermissions } from "../types/partner-portal.js";
 import { platformIdentity } from "../types/platform.js";
 import mongoose from "mongoose";
+import { z } from "zod";
 import * as M from "../models/index.js";
 import {
   fail,
@@ -9,6 +10,8 @@ import {
   type Role,
 } from "../utils/core.js";
 import { agentCapabilities, type AgentCapability } from "../types/agent.js";
+import { dateOnly } from "../validators/common.schemas.js";
+import { effectiveBookingCommissionPaise } from "./commission.service.js";
 
 export async function identityFor(
   user: any,
@@ -277,6 +280,221 @@ export async function agentPerformance(operatorId: string, agencyId?: string) {
         (n, a) => n + a.commissionEarnedPaise,
         0,
       ),
+    },
+  };
+}
+
+const summaryQuerySchema = z
+  .object({
+    from: dateOnly.optional(),
+    to: dateOnly.optional(),
+  })
+  .strict()
+  .refine(
+    ({ from, to }) => (!from && !to) || (!!from && !!to && from <= to),
+    "Provide both dates with end date following start date",
+  );
+
+type AgentSummaryEntry = {
+  id: string;
+  kind: "staff" | "agency";
+  name: string;
+  email?: string;
+  status: string;
+  commissionType: "Percent" | "Fixed";
+  commissionRate: number;
+  totalBookings: number;
+  confirmedBookings: number;
+  pendingBookings: number;
+  cancelledBookings: number;
+  confirmedAmountPaise: number;
+  commissionCutPaise: number;
+  netPayablePaise: number;
+  lastBookingAt?: Date;
+};
+
+/** Summarize booking counts, sales, commission deductions, and net payable across internal booking staff and travel agencies. */
+export async function agentCommissionSummary(
+  operatorId: string,
+  rawQuery: unknown = {},
+) {
+  const { from, to } = summaryQuerySchema.parse(rawQuery);
+  const tenantId = new mongoose.Types.ObjectId(operatorId);
+  const [agencies, staffUsers] = await Promise.all([
+    M.SalesPartner.find({ operatorId: tenantId, kind: "Agent" })
+      .sort({ createdAt: -1, _id: -1 })
+      .lean(),
+    M.User.find({
+      operatorId: tenantId,
+      role: { $in: ["booking_staff", "agent"] },
+      $or: [{ salesPartnerId: { $exists: false } }, { salesPartnerId: null }],
+    })
+      .select("name email role active commissionType commissionRate")
+      .sort({ createdAt: -1, _id: -1 })
+      .lean(),
+  ]);
+
+  const agencyMap = new Map<string, any>();
+  const staffMap = new Map<string, any>();
+  const entries = new Map<string, AgentSummaryEntry>();
+
+  for (const agency of agencies as any[]) {
+    const id = String(agency._id);
+    agencyMap.set(id, agency);
+    entries.set(`agency:${id}`, {
+      id,
+      kind: "agency",
+      name: agency.name,
+      email: agency.email,
+      status: agency.status || "Active",
+      commissionType: agency.commissionType === "Fixed" ? "Fixed" : "Percent",
+      commissionRate: Number(agency.commissionRate ?? 500),
+      totalBookings: 0,
+      confirmedBookings: 0,
+      pendingBookings: 0,
+      cancelledBookings: 0,
+      confirmedAmountPaise: 0,
+      commissionCutPaise: 0,
+      netPayablePaise: 0,
+    });
+  }
+
+  for (const staff of staffUsers as any[]) {
+    const id = String(staff._id);
+    staffMap.set(id, staff);
+    entries.set(`staff:${id}`, {
+      id,
+      kind: "staff",
+      name: staff.name,
+      email: staff.email,
+      status: staff.active === false ? "Inactive" : "Active",
+      commissionType: staff.commissionType === "Fixed" ? "Fixed" : "Percent",
+      commissionRate: Number(staff.commissionRate ?? 0),
+      totalBookings: 0,
+      confirmedBookings: 0,
+      pendingBookings: 0,
+      cancelledBookings: 0,
+      confirmedAmountPaise: 0,
+      commissionCutPaise: 0,
+      netPayablePaise: 0,
+    });
+  }
+
+  const agencyIds = agencies.map((a: any) => a._id);
+  const staffIds = staffUsers.map((u: any) => u._id);
+
+  if (agencyIds.length || staffIds.length) {
+    const orFilter: Record<string, unknown>[] = [];
+    if (agencyIds.length) {
+      orFilter.push(
+        { agentId: { $in: agencyIds } },
+        { agentId: { $exists: false }, salesPartnerId: { $in: agencyIds } },
+      );
+    }
+    if (staffIds.length) {
+      orFilter.push({
+        createdByUserId: { $in: staffIds },
+        source: { $ne: "customer" },
+      });
+    }
+    const bookingFilter: Record<string, unknown> = {
+      operatorId: tenantId,
+      $or: orFilter,
+    };
+    if (from && to) {
+      const end = new Date(`${to}T00:00:00+05:30`);
+      end.setTime(end.getTime() + 86_400_000);
+      bookingFilter.createdAt = {
+        $gte: new Date(`${from}T00:00:00+05:30`),
+        $lt: end,
+      };
+    }
+
+    const bookings: any[] = await M.Booking.find(bookingFilter)
+      .select(
+        "agentId salesPartnerId createdByUserId status paymentStatus source totalPaise grossPaise discountPaise commissionPaise commissionSnapshot createdAt",
+      )
+      .lean();
+
+    for (const booking of bookings) {
+      const linkedAgencyId = booking.agentId
+        ? String(booking.agentId)
+        : booking.salesPartnerId
+          ? String(booking.salesPartnerId)
+          : undefined;
+      const agencyKey =
+        linkedAgencyId && agencyMap.has(linkedAgencyId)
+          ? `agency:${linkedAgencyId}`
+          : undefined;
+      const staffUserId = booking.createdByUserId
+        ? String(booking.createdByUserId)
+        : undefined;
+      const key =
+        agencyKey ||
+        (staffUserId && staffMap.has(staffUserId) && booking.source !== "customer"
+          ? `staff:${staffUserId}`
+          : undefined);
+      if (!key) continue;
+
+      const entry = entries.get(key);
+      if (!entry) continue;
+
+      entry.totalBookings += 1;
+      if (booking.status === "Confirmed") entry.confirmedBookings += 1;
+      else if (booking.status === "Pending payment") entry.pendingBookings += 1;
+      else if (booking.status === "Cancelled") entry.cancelledBookings += 1;
+
+      if (!entry.lastBookingAt || booking.createdAt > entry.lastBookingAt) {
+        entry.lastBookingAt = booking.createdAt;
+      }
+
+      if (booking.status === "Confirmed" && booking.paymentStatus === "Paid") {
+        entry.confirmedAmountPaise += Number(booking.totalPaise || 0);
+        const staffRule =
+          entry.kind === "staff"
+            ? {
+                commissionType: entry.commissionType,
+                commissionRate: entry.commissionRate,
+              }
+            : undefined;
+        entry.commissionCutPaise += effectiveBookingCommissionPaise(
+          booking,
+          staffRule,
+        );
+      }
+    }
+  }
+
+  const agents = [...entries.values()]
+    .map((entry) => ({
+      ...entry,
+      netPayablePaise: Math.max(
+        0,
+        entry.confirmedAmountPaise - entry.commissionCutPaise,
+      ),
+    }))
+    .sort(
+      (a, b) =>
+        b.confirmedAmountPaise - a.confirmedAmountPaise ||
+        b.totalBookings - a.totalBookings ||
+        a.name.localeCompare(b.name),
+    );
+
+  return {
+    agents,
+    totals: {
+      totalAgents: agents.length,
+      activeAgents: agents.filter((a) => a.status === "Active").length,
+      totalBookings: agents.reduce((n, a) => n + a.totalBookings, 0),
+      confirmedBookings: agents.reduce((n, a) => n + a.confirmedBookings, 0),
+      pendingBookings: agents.reduce((n, a) => n + a.pendingBookings, 0),
+      cancelledBookings: agents.reduce((n, a) => n + a.cancelledBookings, 0),
+      confirmedAmountPaise: agents.reduce(
+        (n, a) => n + a.confirmedAmountPaise,
+        0,
+      ),
+      commissionCutPaise: agents.reduce((n, a) => n + a.commissionCutPaise, 0),
+      netPayablePaise: agents.reduce((n, a) => n + a.netPayablePaise, 0),
     },
   };
 }

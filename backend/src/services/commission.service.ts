@@ -1,18 +1,111 @@
 import type mongoose from "mongoose";
-import { CommissionRule, SalesPartner } from "../models/index.js";
+import { CommissionRule, SalesPartner, User } from "../models/index.js";
 import { fail, type Principal } from "../utils/core.js";
 import { commissionConfig } from "../validators/agent.schemas.js";
 import { paise, safeMoney } from "./ledger.service.js";
+
+/** Compute commission in paise from a Percent (basis points) or Fixed (paise) rate. */
+export function computeConfiguredCommissionPaise(
+  basisPaise: number,
+  commissionType?: string,
+  commissionRate?: number,
+): number {
+  const rate = Number(commissionRate ?? 0);
+  if (!Number.isSafeInteger(rate) || rate <= 0 || basisPaise <= 0) return 0;
+  const type = commissionType === "Fixed" ? "Fixed" : "Percent";
+  const calculated =
+    type === "Fixed"
+      ? rate
+      : safeMoney((paise(basisPaise) * paise(rate) + 5000n) / 10000n);
+  return Math.min(basisPaise, Math.max(0, calculated));
+}
+
+/** Return snapshotted commission, falling back to configured staff rate for legacy internal bookings without a snapshot. */
+export function effectiveBookingCommissionPaise(
+  booking: {
+    commissionPaise?: number;
+    commissionSnapshot?: unknown;
+    grossPaise?: number;
+    discountPaise?: number;
+    totalPaise?: number;
+    status?: string;
+    paymentStatus?: string;
+    source?: string;
+  },
+  staffRule?: { commissionType?: string; commissionRate?: number },
+): number {
+  const recorded = Number(booking.commissionPaise || 0);
+  if (recorded > 0 || booking.commissionSnapshot) return recorded;
+  if (
+    !staffRule ||
+    booking.status !== "Confirmed" ||
+    booking.paymentStatus !== "Paid" ||
+    booking.source === "customer"
+  ) {
+    return 0;
+  }
+  const basisPaise = Math.max(
+    0,
+    Number(booking.grossPaise ?? booking.totalPaise ?? 0) -
+      Number(booking.discountPaise || 0),
+  );
+  return computeConfiguredCommissionPaise(
+    basisPaise,
+    staffRule.commissionType,
+    staffRule.commissionRate,
+  );
+}
+
 export async function partnerCommission(
   auth: Principal,
   trip: any,
   pricing: { grossPaise: number; discountPaise: number; totalPaise: number },
   partnerId?: string,
   session?: mongoose.ClientSession,
+  channel: "operator" | "customer" | "agent" | "external" = "operator",
 ) {
   if (auth.agentId) partnerId = auth.agentId;
-  // Unlinked booking staff are internal users, not separate agency identities.
-  if (!partnerId) return { commissionPaise: 0 };
+  if (!partnerId) {
+    if (auth.role === "booking_staff" && channel === "operator") {
+      const staff: any = await User.findOne({
+        _id: auth.userId,
+        operatorId: auth.operatorId,
+        active: true,
+        role: "booking_staff",
+      })
+        .select("name commissionType commissionRate")
+        .session(session || null)
+        .lean();
+      if (!staff || Number(staff.commissionRate ?? 0) <= 0) {
+        return { commissionPaise: 0 };
+      }
+      const config = commissionConfig.parse({
+        commissionType: staff.commissionType ?? "Percent",
+        commissionRate: staff.commissionRate,
+      });
+      const basisPaise = Math.max(0, pricing.grossPaise - pricing.discountPaise);
+      const commissionPaise = computeConfiguredCommissionPaise(
+        basisPaise,
+        config.commissionType,
+        config.commissionRate,
+      );
+      return {
+        commissionPaise,
+        commissionSnapshot: {
+          staffUserId: String(staff._id),
+          partnerName: staff.name,
+          partnerKind: "BookingStaff",
+          basis: "Fare after discount",
+          basisPaise,
+          kind: config.commissionType,
+          ...(config.commissionType === "Fixed"
+            ? { fixedPaise: config.commissionRate }
+            : { basisPoints: config.commissionRate }),
+        },
+      };
+    }
+    return { commissionPaise: 0 };
+  }
   const partner = await SalesPartner.findOne({
     _id: partnerId,
     operatorId: auth.operatorId,

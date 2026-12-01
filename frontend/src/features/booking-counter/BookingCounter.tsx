@@ -730,7 +730,7 @@ export function BookingCounter({
     setError("");
     return true;
   }
-  async function create() {
+  async function create(confirmCashNow = false) {
     if (
       !trip ||
       (!pendingPayload.current && (!hold || !quote)) ||
@@ -764,11 +764,27 @@ export function BookingCounter({
         headers: { "Idempotency-Key": bookingKey.current },
         body: pendingPayload.current,
       });
+      let finalStatus = response.data.status;
+      let finalPnr = response.data.pnr;
+      let confirmError = "";
+      if (confirmCashNow && finalStatus === "Pending payment") {
+        try {
+          const confirmed = await counterApi.confirmDirect(
+            String(response.data._id),
+          );
+          finalStatus = confirmed.data.status;
+          finalPnr = confirmed.data.pnr || finalPnr;
+        } catch (confirmErr) {
+          confirmError =
+            (confirmErr as Error).message ||
+            "Booking created as pending payment; confirm cash to issue ticket.";
+        }
+      }
       setResult({
         id: String(response.data._id),
         reference: response.data.reference,
-        status: response.data.status,
-        pnr: response.data.pnr,
+        status: finalStatus,
+        pnr: finalPnr,
       });
       activeHold.current = null;
       pendingPayload.current = null;
@@ -781,7 +797,16 @@ export function BookingCounter({
       setGst({ number: "", company: "", address: "" });
       setGstEnabled(false);
       setReview(false);
-      setNotice(bookingOutcomeText(response.data.status));
+      if (confirmError) {
+        setError(confirmError);
+        setNotice("");
+      } else {
+        setNotice(
+          finalStatus === "Confirmed"
+            ? "Booking confirmed and ticket issued!"
+            : bookingOutcomeText(finalStatus),
+        );
+      }
       await refreshAll();
     } catch (e) {
       const unknown =
@@ -1526,7 +1551,7 @@ export function BookingCounter({
                   <p className="counter-availability-note">
                     {bookingOutcomeText(result.status)}
                   </p>
-                  {result.status === "Pending payment" && !["agent", "booking_staff"].includes(ws.user.role) && (
+                  {result.status === "Pending payment" && ws.user.role !== "agent" && !ws.user.agentId && (
                     <div
                       style={{
                         display: "flex",
@@ -1944,11 +1969,19 @@ export function BookingCounter({
       {review && quote && (
         <ConfirmAction
           title="Review counter booking"
-          description="Create a pending booking. Seats are confirmed only after verified payment, approved agency funding, or operator confirmation of cash received."
+          description="Confirm cash received to book immediately, or create a pending booking until payment is verified."
           action="Create pending booking"
+          extraAction={
+            ws.user.role !== "agent" && !ws.user.agentId
+              ? {
+                  label: "Confirm & Book (Cash)",
+                  onClick: () => void create(true),
+                }
+              : undefined
+          }
           busy={busy}
           onClose={() => setReview(false)}
-          onConfirm={() => void create()}
+          onConfirm={() => void create(false)}
         >
           <div className="detail-row">
             <span>Seats</span>
@@ -2214,17 +2247,19 @@ function TripBookings({
                 </td>
                 <td>
                   <div className="counter-row-actions">
-                    {can("bookings:write") &&
-                      trip.capabilities.payment &&
+                    {r.canCancel !== false &&
+                      can("bookings:write") &&
+                      (trip.capabilities.payment || ws.user.role !== "agent") &&
                       r.status === "Pending payment" && (
                         <button
                           className="text-btn"
                           onClick={() => open(r, "payment")}
                         >
-                          Pay (test)
+                          {trip.capabilities.payment ? "Pay (test)" : "Confirm cash"}
                         </button>
                       )}
-                    {can("bookings:write") &&
+                    {r.canCancel !== false &&
+                      can("bookings:write") &&
                       ["Pending payment", "Confirmed"].includes(r.status) && (
                         <button
                           className="text-btn"
@@ -2233,9 +2268,10 @@ function TripBookings({
                           Modify
                         </button>
                       )}
-                    {((can("bookings:write") &&
-                      ["Pending payment", "Confirmed"].includes(r.status)) ||
-                      (can("refunds:write") && r.status === "Confirmed")) && (
+                    {r.canCancel !== false &&
+                      ((can("bookings:write") &&
+                        ["Pending payment", "Confirmed"].includes(r.status)) ||
+                        (can("refunds:write") && r.status === "Confirmed")) && (
                       <button
                         className="text-btn counter-danger-text"
                         onClick={() => open(r, "cancel")}
