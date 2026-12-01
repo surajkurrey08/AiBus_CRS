@@ -580,6 +580,15 @@ describe("Booking Counter", () => {
       ),
     );
   });
+  it("renders saved CS-numbered custom car seats inside the car blueprint", () => {
+    const { container } = render(<SeatMap vehicleType="Custom Car" selected={[]} onToggle={vi.fn()} seats={[
+      { number: "D", row: 1, column: 3, deck: "lower", category: "driver", farePaise: 0, state: "blocked" },
+      { number: "CS-1", row: 1, column: 1, deck: "lower", category: "seater", farePaise: 60000, state: "available" },
+      { number: "CS-2", row: 2, column: 1, deck: "lower", category: "seater", farePaise: 60000, state: "available" },
+    ]} />);
+    expect(container.querySelector(".car-blueprint-container")).toBeTruthy();
+    expect((screen.getByRole("button", { name: /^D,/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
   it("shows a mini bus cabin at saved positions and locks the driver seat", async () => {
     const toggle = vi.fn();
     const user = userEvent.setup();

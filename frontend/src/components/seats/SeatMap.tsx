@@ -55,10 +55,14 @@ export function SeatMap({
 
   // Pure Car CRS detection:
   // Must NOT have upper deck, and must have car seat indicators (D, FP, driver, 2L/2M/2R, etc.)
+  const cabinType = vehicleType?.trim().toLowerCase().replace(/[_-]+/g, " ");
+  const miniBusType = cabinType === "mini bus" || cabinType === "minibus";
+  const carType = cabinType === "car" || cabinType === "custom car" ||
+    /sedan|muv|suv/.test(cabinType || "");
   const isCar =
-    !seats.some((s) => s.number.startsWith("CS-")) &&
+    !miniBusType && cabinType !== "bus" &&
     !seats.some((s) => s.deck === "upper") &&
-    seats.some(
+    (carType || (!seats.some((s) => s.number.startsWith("CS-")) && seats.some(
       (s) =>
         s.number === "D" ||
         s.number === "FP" ||
@@ -66,7 +70,7 @@ export function SeatMap({
         s.category === "driver" ||
         s.category === "front_passenger" ||
         ["2L", "2M", "2R", "3L", "3M", "3R"].includes(s.number),
-    );
+    )));
 
   // Detect 6/7-seater MUV/SUV vs 4-seater Sedan
   const isMuv =
@@ -78,7 +82,7 @@ export function SeatMap({
   );
   const active = decks.includes(deck) ? deck : decks[0] || "lower";
   const chart = variant === "counter-chart";
-  const isMiniBus = vehicleType === "Mini Bus" && seats.length > 0 && decks.length === 1;
+  const isMiniBus = miniBusType && seats.length > 0 && decks.length === 1;
   const hasCabin = isCar || isMiniBus;
   const visible = chart || isCar ? seats : seats.filter((s) => s.deck === active);
 
