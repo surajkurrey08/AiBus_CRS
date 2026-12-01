@@ -16,9 +16,13 @@ const reportQuery = z
     from: dateOnly.optional(),
     to: dateOnly.optional(),
     page: z.coerce.number().int().min(1).max(10000).default(1),
+    q: z.string().trim().max(120).optional(),
   })
   .strict()
-  .refine(({ from, to }) => (!from && !to) || (!!from && !!to && from <= to), "Provide both dates with end date following start date");
+  .refine(
+    ({ from, to }) => (!from && !to) || (!!from && !!to && from <= to),
+    "Provide both dates with end date following start date",
+  );
 
 export async function bookingActors(operatorId: string, bookings: any[]) {
   const actors = bookings
@@ -45,8 +49,10 @@ export function describeBookingActor(
   actor?: { name?: string; role?: string },
 ) {
   const channel =
-    booking.agentId || booking.source === "agent" ||
-      (booking.source === "operator" && ["agent", "booking_staff"].includes(actor?.role || ""))
+    booking.agentId ||
+    booking.source === "agent" ||
+    (booking.source === "operator" &&
+      ["agent", "booking_staff"].includes(actor?.role || ""))
       ? "agent"
       : booking.bookedByVehicleOwner ||
           (booking.source === "operator" && actor?.role === "vehicle_owner")
@@ -81,11 +87,26 @@ export async function bookingRecords(
     | { staffUserId: string },
   showCommission: boolean,
 ) {
-  const { from, to, page } = reportQuery.parse(rawQuery);
+  const { from, to, page, q } = reportQuery.parse(rawQuery);
   const tenantId = new Types.ObjectId(operatorId);
   const filter: Record<string, unknown> = {
     operatorId: tenantId,
   };
+  if (q) {
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    filter.$and = [
+      {
+        $or: [
+          "pnr",
+          "reference",
+          "passengers.name",
+          "passengers.phone",
+          "contact.phone",
+          "passengers.seat",
+        ].map((field) => ({ [field]: { $regex: escaped, $options: "i" } })),
+      },
+    ];
+  }
   if (from && to) {
     const end = new Date(`${to}T00:00:00+05:30`);
     end.setTime(end.getTime() + 86_400_000);
@@ -161,7 +182,9 @@ export async function bookingRecords(
           _id:
             "ownerId" in scope
               ? { $ifNull: ["$ownedTrip.carId", "$ownedTrip.busId", "$tripId"] }
-          : "staffUserId" in scope ? null : { $ifNull: ["$agentId", "$salesPartnerId"] },
+              : "staffUserId" in scope
+                ? null
+                : { $ifNull: ["$agentId", "$salesPartnerId"] },
           name: {
             $max:
               "ownerId" in scope
@@ -201,7 +224,9 @@ export async function bookingRecords(
           status: "Confirmed",
           paymentStatus: "Paid",
         })
-          .select("commissionPaise commissionSnapshot grossPaise discountPaise totalPaise status paymentStatus source")
+          .select(
+            "commissionPaise commissionSnapshot grossPaise discountPaise totalPaise status paymentStatus source",
+          )
           .lean()
       : Promise.resolve([]),
   ]);
@@ -299,7 +324,11 @@ export async function bookingRecords(
         ...(showCommission
           ? {
               commissionPaise: effectiveTotalCommission,
-              netPayablePaise: Math.max(0, Number(row.amountPaise || 0) - Number(effectiveTotalCommission || 0)),
+              netPayablePaise: Math.max(
+                0,
+                Number(row.amountPaise || 0) -
+                  Number(effectiveTotalCommission || 0),
+              ),
             }
           : {}),
       };
@@ -343,13 +372,13 @@ export async function bookingRecords(
           "ownerId" in scope
             ? Boolean(
                 booking.bookedByVehicleOwner &&
-                  (!scope.ownerUserId ||
-                    String(booking.createdByUserId) === scope.ownerUserId),
+                (!scope.ownerUserId ||
+                  String(booking.createdByUserId) === scope.ownerUserId),
               )
             : "staffUserId" in scope
               ? Boolean(
                   !booking.bookedByVehicleOwner &&
-                    String(booking.createdByUserId || "") === scope.staffUserId,
+                  String(booking.createdByUserId || "") === scope.staffUserId,
                 )
               : true,
         ...(showCommission ? { commissionPaise: effectiveRowCommission } : {}),

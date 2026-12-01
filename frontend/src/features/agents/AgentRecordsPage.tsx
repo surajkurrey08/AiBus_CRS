@@ -6,7 +6,12 @@ import { BookingAllowance } from "./BookingAllowance";
 import { Panel } from "../../components";
 import type { ReactNode } from "react";
 
-type Agent = { id: string; agencyName: string; status: string; staff?: boolean };
+type Agent = {
+  id: string;
+  agencyName: string;
+  status: string;
+  staff?: boolean;
+};
 export type AgentStaffMember = {
   id?: string;
   _id?: string;
@@ -63,7 +68,8 @@ const todayFormat = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-export const formatPaise = (paise = 0) => rupees.format(Number(paise || 0) / 100);
+export const formatPaise = (paise = 0) =>
+  rupees.format(Number(paise || 0) / 100);
 
 export function formatCommissionRule(
   commissionType?: string,
@@ -92,13 +98,16 @@ export function AgentRecordsPage({
   }) => void;
 }) {
   const [selection, setSelection] = useState<Agent>();
+  const [agentSearch, setAgentSearch] = useState("");
   const [agents, setAgents] = useState<Agent[]>();
   const [summary, setSummary] = useState<AgentSummaryResponse>();
   const [dates, setDates] = useState(() => {
     const today = todayFormat.format(new Date());
     return { from: today, to: today };
   });
-  const [dateFilter, setDateFilter] = useState<{ from?: string; to?: string }>({});
+  const [dateFilter, setDateFilter] = useState<{ from?: string; to?: string }>(
+    {},
+  );
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -107,16 +116,18 @@ export function AgentRecordsPage({
 
   const bookingStaff = staff.flatMap((user) => {
     const id = user.id || user._id;
-    return id && user.name && (user.role === "booking_staff" || user.role === "agent")
+    return id &&
+      user.name &&
+      (user.role === "booking_staff" || user.role === "agent")
       ? [
           {
             id: String(id),
             agencyName: user.name,
             email: user.email,
             status: user.active === false ? "Inactive" : "Active",
-            commissionType: (user.commissionType === "Fixed" ? "Fixed" : "Percent") as
-              | "Percent"
-              | "Fixed",
+            commissionType: (user.commissionType === "Fixed"
+              ? "Fixed"
+              : "Percent") as "Percent" | "Fixed",
             commissionRate: Number(user.commissionRate ?? 0),
             staff: true,
           },
@@ -139,7 +150,8 @@ export function AgentRecordsPage({
       signal: controller.signal,
     }).then(({ data, meta }) => {
       if (controller.signal.aborted) return;
-      if (!Array.isArray(data)) throw new Error("The agent list could not be loaded.");
+      if (!Array.isArray(data))
+        throw new Error("The agent list could not be loaded.");
       setAgents(data);
       setPages(meta?.pages ?? 1);
       setTotal(meta?.total ?? data.length);
@@ -170,7 +182,10 @@ export function AgentRecordsPage({
       <Panel
         title={selection.agencyName}
         aside={
-          <button className="btn secondary" onClick={() => setSelection(undefined)}>
+          <button
+            className="btn secondary"
+            onClick={() => setSelection(undefined)}
+          >
             <ArrowLeft size={16} aria-hidden="true" /> Back to agents
           </button>
         }
@@ -244,7 +259,8 @@ export function AgentRecordsPage({
     >
       <div className="booking-records">
         <p>
-          Track agent-wise bookings, total ticket amount, commission cut, and net amount receivable. Select any agent to view ticket details.
+          Track agent-wise bookings, total ticket amount, commission cut, and
+          net amount receivable. Select any agent to view ticket details.
         </p>
 
         <form
@@ -290,18 +306,24 @@ export function AgentRecordsPage({
         </form>
 
         {totals && (
-          <div className="agent-commission-kpis" aria-label="Agent booking and commission totals">
+          <div
+            className="agent-commission-kpis"
+            aria-label="Agent booking and commission totals"
+          >
             <div className="agent-commission-kpi">
               <span>Total Agent Bookings</span>
               <strong>{totals.confirmedBookings}</strong>
               <small>
-                {totals.totalBookings} total ({totals.pendingBookings} pending · {totals.cancelledBookings} cancelled)
+                {totals.totalBookings} total ({totals.pendingBookings} pending ·{" "}
+                {totals.cancelledBookings} cancelled)
               </small>
             </div>
             <div className="agent-commission-kpi">
               <span>Confirmed Booking Sales</span>
               <strong>{formatPaise(totals.confirmedAmountPaise)}</strong>
-              <small>{totals.activeAgents} active of {totals.totalAgents} agents</small>
+              <small>
+                {totals.activeAgents} active of {totals.totalAgents} agents
+              </small>
             </div>
             <div className="agent-commission-kpi highlight">
               <span>Agent Commission Cut</span>
@@ -329,11 +351,26 @@ export function AgentRecordsPage({
           </div>
         )}
         {agents && !directoryRows.length && (
-          <p>No booking agents or travel agencies found in this operator account.</p>
+          <p>
+            No booking agents or travel agencies found in this operator account.
+          </p>
         )}
 
+        <label className="agent-directory-search">
+          Search agents
+          <input
+            type="search"
+            placeholder="Agent name or email"
+            value={agentSearch}
+            onChange={(event) => setAgentSearch(event.target.value)}
+          />
+        </label>
         {!!directoryRows.length && (
-          <div className="booking-record-table" tabIndex={0} aria-label="Agent bookings and commission table">
+          <div
+            className="booking-record-table"
+            tabIndex={0}
+            aria-label="Agent bookings and commission table"
+          >
             <table className="agent-summary-table">
               <thead>
                 <tr>
@@ -347,87 +384,106 @@ export function AgentRecordsPage({
                 </tr>
               </thead>
               <tbody>
-                {directoryRows.map((row) => (
-                  <tr key={row.key}>
-                    <td>
-                      <button
-                        type="button"
-                        className="agent-row-trigger"
-                        onClick={() => setSelection(row.selection)}
-                      >
-                        <strong>{row.name}</strong>
-                        <small>
-                          {row.kindLabel} · {row.status}
-                          {row.email ? ` · ${row.email}` : ""}
-                        </small>
-                      </button>
-                    </td>
-                    <td>
-                      <div className="agent-rate-cell">
-                        <span>
-                          {row.commissionRate !== undefined
-                            ? formatCommissionRule(
-                                row.commissionType,
-                                row.commissionRate,
-                              )
-                            : "Configured"}
-                        </span>
-                        {row.selection.staff && onEditCommission && (
-                          <button
-                            type="button"
-                            className="btn secondary agent-mini-btn"
-                            onClick={() =>
-                              onEditCommission({
-                                id: row.selection.id,
-                                name: row.name,
-                                commissionType: row.commissionType || "Percent",
-                                commissionRate: row.commissionRate ?? 0,
-                              })
-                            }
-                          >
-                            <Pencil size={12} aria-hidden="true" /> Edit
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                    <td>
-                      {row.stats ? (
-                        <>
-                          <strong>{row.stats.confirmedBookings} confirmed</strong>
+                {agentSearch.trim() && !directoryRows.some((row) =>
+                  `${row.name} ${row.email}`.toLowerCase().includes(agentSearch.trim().toLowerCase()),
+                ) && <tr><td colSpan={7}>No agents match your search.</td></tr>}
+                {directoryRows
+                  .filter((row) =>
+                    `${row.name} ${row.email}`
+                      .toLowerCase()
+                      .includes(agentSearch.trim().toLowerCase()),
+                  )
+                  .map((row) => (
+                    <tr key={row.key}>
+                      <td>
+                        <button
+                          type="button"
+                          className="agent-row-trigger"
+                          onClick={() => setSelection(row.selection)}
+                        >
+                          <strong>{row.name}</strong>
                           <small>
-                            {row.stats.totalBookings} total
-                            {row.stats.pendingBookings
-                              ? ` · ${row.stats.pendingBookings} pending`
-                              : ""}
-                            {row.stats.cancelledBookings
-                              ? ` · ${row.stats.cancelledBookings} cancelled`
-                              : ""}
+                            {row.kindLabel} · {row.status}
+                            {row.email ? ` · ${row.email}` : ""}
                           </small>
-                        </>
-                      ) : (
-                        <small>—</small>
-                      )}
-                    </td>
-                    <td>
-                      {row.stats ? formatPaise(row.stats.confirmedAmountPaise) : "—"}
-                    </td>
-                    <td className="agent-commission-cut">
-                      {row.stats ? `- ${formatPaise(row.stats.commissionCutPaise)}` : "—"}
-                    </td>
-                    <td className="agent-net-amount">
-                      {row.stats ? formatPaise(row.stats.netPayablePaise) : "—"}
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn secondary agent-mini-btn"
-                        onClick={() => setSelection(row.selection)}
-                      >
-                        View bookings <ArrowRight size={14} aria-hidden="true" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                        </button>
+                      </td>
+                      <td>
+                        <div className="agent-rate-cell">
+                          <span>
+                            {row.commissionRate !== undefined
+                              ? formatCommissionRule(
+                                  row.commissionType,
+                                  row.commissionRate,
+                                )
+                              : "Configured"}
+                          </span>
+                          {row.selection.staff && onEditCommission && (
+                            <button
+                              type="button"
+                              className="btn secondary agent-mini-btn"
+                              onClick={() =>
+                                onEditCommission({
+                                  id: row.selection.id,
+                                  name: row.name,
+                                  commissionType:
+                                    row.commissionType || "Percent",
+                                  commissionRate: row.commissionRate ?? 0,
+                                })
+                              }
+                            >
+                              <Pencil size={12} aria-hidden="true" /> Edit
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                      <td>
+                        {row.stats ? (
+                          <>
+                            <strong>
+                              {row.stats.confirmedBookings} confirmed
+                            </strong>
+                            <small>
+                              {row.stats.totalBookings} total
+                              {row.stats.pendingBookings
+                                ? ` · ${row.stats.pendingBookings} pending`
+                                : ""}
+                              {row.stats.cancelledBookings
+                                ? ` · ${row.stats.cancelledBookings} cancelled`
+                                : ""}
+                            </small>
+                          </>
+                        ) : (
+                          <small>—</small>
+                        )}
+                      </td>
+                      <td>
+                        {row.stats
+                          ? formatPaise(row.stats.confirmedAmountPaise)
+                          : "—"}
+                      </td>
+                      <td className="agent-commission-cut">
+                        {row.stats
+                          ? `- ${formatPaise(row.stats.commissionCutPaise)}`
+                          : "—"}
+                      </td>
+                      <td className="agent-net-amount">
+                        {row.stats
+                          ? formatPaise(row.stats.netPayablePaise)
+                          : "—"}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn secondary agent-mini-btn"
+                          onClick={() => setSelection(row.selection)}
+                        >
+                          View bookings{" "}
+                          <ArrowRight size={14} aria-hidden="true" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
           </div>

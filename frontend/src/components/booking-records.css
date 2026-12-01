@@ -127,7 +127,9 @@
   gap: 12px;
   margin-top: 16px;
 }
-.booking-allowance-controls > p { grid-column: 1 / -1; }
+.booking-allowance-controls > p {
+  grid-column: 1 / -1;
+}
 
 .agent-commission-kpis {
   display: grid;
@@ -202,6 +204,149 @@
   padding: 3px 9px !important;
   font-size: 12px !important;
 }
-.booking-allowance-controls label { display: grid; gap: 6px; min-width: 0; }
-.booking-allowance-controls input { width: 100%; min-width: 0; box-sizing: border-box; }
-@media (max-width: 640px) { .booking-allowance-controls { grid-template-columns: minmax(0, 1fr); } }
+.booking-allowance-controls label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.booking-allowance-controls input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+@media (max-width: 640px) {
+  .booking-allowance-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Booking allowance overview */
+.allowance-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #63545a;
+  font-size: 13px;
+}
+.allowance-badge {
+  background: #f9eeee;
+  color: #9d1721;
+  border: 1px solid #edd6d8;
+  border-radius: 20px;
+  padding: 5px 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.allowance-metrics,
+.allowance-sales {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.allowance-metrics > div {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+  background: #faf8f8;
+  border: 1px solid #eee3e4;
+  border-radius: 10px;
+  min-width: 0;
+}
+.allowance-metrics span,
+.allowance-sales span {
+  font-size: 13px;
+  color: #6b5e62;
+}
+.allowance-metrics strong {
+  font-size: clamp(20px, 2vw, 28px);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.allowance-metrics .allowance-remaining {
+  background: #edf8f1;
+  border-color: #cce7d5;
+  color: #166534;
+}
+.allowance-usage progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  accent-color: #a8101b;
+  margin: 4px 0 8px;
+}
+.allowance-usage progress::-webkit-progress-bar {
+  background: #f0e8e9;
+}
+.allowance-usage progress::-webkit-progress-value {
+  background: #a8101b;
+  border-radius: 8px;
+}
+.allowance-sales {
+  border-top: 1px solid #eee3e4;
+  padding-top: 16px;
+}
+.allowance-sales > div {
+  display: grid;
+  gap: 6px;
+}
+.allowance-sales strong {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.allowance-help {
+  font-size: 13px;
+  color: #6b5e62;
+}
+.allowance-help summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.allowance-help p {
+  max-width: 85ch;
+  line-height: 1.6;
+}
+.booking-history-search {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.booking-history-search input {
+  width: 100%;
+  min-width: 0;
+}
+.agent-directory-search {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+  margin: 14px 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.agent-directory-search input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #ddceca;
+  border-radius: 8px;
+}
+@media (max-width: 600px) {
+  .allowance-metrics,
+  .allowance-sales {
+    grid-template-columns: 1fr;
+  }
+  .allowance-metrics > div {
+    padding: 13px;
+  }
+  .allowance-heading {
+    align-items: flex-start;
+  }
+  .booking-records form > label {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+  .booking-records form > button {
+    flex: 1 1 auto;
+  }
+}

@@ -147,10 +147,20 @@ it("counts reservations across all dates without an automatic reset", async () =
   ).toBe(300000);
   await expect(sale(1)).rejects.toMatchObject({ code: "AGENT_BOOKING_LIMIT" });
   const value = await bookingAllowance(auth.operatorId!, auth.userId);
-  await changeBookingAllowance(admin, auth.userId, { restorePaise: 100000, receivedPaise: 285000, reference: "Verified remittance", revision: value.revision });
+  await changeBookingAllowance(admin, auth.userId, {
+    restorePaise: 100000,
+    receivedPaise: 285000,
+    reference: "Verified remittance",
+    revision: value.revision,
+  });
   // An old daily marker must not expire a restored cumulative allowance.
-  await M.User.updateOne({ _id: auth.userId }, { bookingAllowanceDay: "2020-01-01" });
-  expect((await bookingAllowance(auth.operatorId!, auth.userId)).remainingPaise).toBe(100000);
+  await M.User.updateOne(
+    { _id: auth.userId },
+    { bookingAllowanceDay: "2020-01-01" },
+  );
+  expect(
+    (await bookingAllowance(auth.operatorId!, auth.userId)).remainingPaise,
+  ).toBe(100000);
   await sale(100000);
 });
 it("history filters by actor and booking dates, retaining commission details", async () => {
@@ -174,6 +184,27 @@ it("history filters by actor and booking dates, retaining commission details", a
     true,
   );
   expect(report.bookings).toHaveLength(1);
+  const found = await bookingRecords(
+    auth.operatorId!,
+    { q: report.bookings[0].reference },
+    { staffUserId: auth.userId },
+    true,
+  );
+  expect(found.bookings).toHaveLength(1);
+  const notFound = await bookingRecords(
+    auth.operatorId!,
+    { q: "[.*]" },
+    { staffUserId: auth.userId },
+    true,
+  );
+  expect(notFound.bookings).toHaveLength(0);
+  const otherActor = await bookingRecords(
+    auth.operatorId!,
+    { q: report.bookings[0].reference },
+    { staffUserId: admin.userId },
+    true,
+  );
+  expect(otherActor.bookings).toHaveLength(0);
   const empty = await bookingRecords(
     auth.operatorId!,
     { from: "2020-01-01", to: "2020-01-02" },

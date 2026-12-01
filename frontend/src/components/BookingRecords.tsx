@@ -37,10 +37,7 @@ type Report = {
   totals: Summary[];
   bookings: RecordRow[];
 };
-type Loader = (
-  path: string,
-  options?: RequestInit,
-) => Promise<{ data: any }>;
+type Loader = (path: string, options?: RequestInit) => Promise<{ data: any }>;
 const timeZone = "Asia/Kolkata";
 const dateFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone,
@@ -78,7 +75,13 @@ export function BookingRecords({
     const today = dateFormat.format(new Date());
     return { from: today, to: today };
   });
-  const [query, setQuery] = useState<{ from?: string; to?: string; page: number }>(initialAllHistory ? { page: 1 } : { ...dates, page: 1 });
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState<{
+    from?: string;
+    to?: string;
+    page: number;
+    q?: string;
+  }>(initialAllHistory ? { page: 1 } : { ...dates, page: 1 });
   const [report, setReport] = useState<Report>();
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -91,17 +94,24 @@ export function BookingRecords({
     const controller = new AbortController();
     setReport(undefined);
     setError("");
-    const params = new URLSearchParams(query.from && query.to ? { from: query.from, to: query.to, page: String(query.page) } : { page: String(query.page) });
-    const fetchReport = () => load(`${path}?${params}`, { signal: controller.signal })
-      .then(({ data }) => {
-        if (controller.signal.aborted) return;
-        if (!Array.isArray(data?.totals) || !Array.isArray(data?.bookings))
-          throw new Error(
-            "Booking records could not be loaded. Apply the date filter to retry.",
-          );
-        setReport(data);
-        setError("");
-      });
+    const params = new URLSearchParams(
+      query.from && query.to
+        ? { from: query.from, to: query.to, page: String(query.page) }
+        : { page: String(query.page) },
+    );
+    if (query.q) params.set("q", query.q);
+    const fetchReport = () =>
+      load(`${path}?${params}`, { signal: controller.signal }).then(
+        ({ data }) => {
+          if (controller.signal.aborted) return;
+          if (!Array.isArray(data?.totals) || !Array.isArray(data?.bookings))
+            throw new Error(
+              "Booking records could not be loaded. Apply the date filter to retry.",
+            );
+          setReport(data);
+          setError("");
+        },
+      );
     void fetchReport().catch((issue: Error) => {
       if (!controller.signal.aborted) setError(issue.message);
     });
@@ -141,9 +151,28 @@ export function BookingRecords({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          setQuery({ ...dates, page: 1 });
+          setQuery({ ...dates, q: search.trim() || undefined, page: 1 });
         }}
       >
+        <label className="booking-history-search">
+          Search bookings
+          <input
+            type="search"
+            maxLength={120}
+            placeholder="PNR, reference, passenger, phone or seat"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          className="btn secondary"
+          onClick={() =>
+            setQuery({ ...query, q: search.trim() || undefined, page: 1 })
+          }
+        >
+          Search
+        </button>
         <label>
           Booked from (IST)
           <input
@@ -167,17 +196,43 @@ export function BookingRecords({
           />
         </label>
         <button className="btn primary">Apply dates</button>
-        {initialAllHistory && <button type="button" className="btn secondary" onClick={() => setQuery({ page: 1 })}>All history</button>}
+        {initialAllHistory && (
+          <button
+            type="button"
+            className="btn secondary"
+            onClick={() => setQuery({ page: 1, q: search.trim() || undefined })}
+          >
+            All history
+          </button>
+        )}
       </form>
-      {initialAllHistory && <p>{query.from ? `Bookings created from ${query.from} to ${query.to} (IST)` : "All booking history · newest first"}</p>}
+      {initialAllHistory && (
+        <p>
+          {query.from
+            ? `Bookings created from ${query.from} to ${query.to} (IST)`
+            : "All booking history · newest first"}
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
-      {cancelNotice && <p className="booking-cancel-notice" role="status">{cancelNotice}</p>}
+      {cancelNotice && (
+        <p className="booking-cancel-notice" role="status">
+          {cancelNotice}
+        </p>
+      )}
       {cancelTarget && (
-        <form className="booking-cancel-confirm" role="dialog" aria-label="Confirm ticket cancellation" onSubmit={confirmCancellation}>
+        <form
+          className="booking-cancel-confirm"
+          role="dialog"
+          aria-label="Confirm ticket cancellation"
+          onSubmit={confirmCancellation}
+        >
           <div className="booking-cancel-copy">
-            <strong>Cancel ticket {cancelTarget.pnr || cancelTarget.reference}?</strong>
+            <strong>
+              Cancel ticket {cancelTarget.pnr || cancelTarget.reference}?
+            </strong>
             <small>
-              Seats {cancelTarget.passengers.map((p) => p.seat).join(", ")} will be released immediately so they can be booked again.
+              Seats {cancelTarget.passengers.map((p) => p.seat).join(", ")} will
+              be released immediately so they can be booked again.
             </small>
           </div>
           <label>
@@ -192,7 +247,11 @@ export function BookingRecords({
               disabled={cancelling}
             />
           </label>
-          {cancelError && <p className="booking-cancel-error" role="alert">{cancelError}</p>}
+          {cancelError && (
+            <p className="booking-cancel-error" role="alert">
+              {cancelError}
+            </p>
+          )}
           <div className="booking-cancel-actions">
             <button type="submit" className="btn primary" disabled={cancelling}>
               {cancelling ? "Cancelling…" : "Confirm cancellation"}
@@ -240,7 +299,11 @@ export function BookingRecords({
         </div>
       ))}
       {report && !report.bookings.length && (
-        <p>{query.from ? "No bookings in this date range." : "No bookings recorded for this agent yet."}</p>
+        <p>
+          {query.from
+            ? "No bookings in this date range."
+            : "No bookings recorded for this agent yet."}
+        </p>
       )}
       {!!report?.bookings.length && (
         <div
@@ -306,7 +369,8 @@ export function BookingRecords({
                   )}
                   {cancelPath && (
                     <td>
-                      {row.canCancel !== false && ["Confirmed", "Pending payment"].includes(row.status) ? (
+                      {row.canCancel !== false &&
+                      ["Confirmed", "Pending payment"].includes(row.status) ? (
                         <button
                           type="button"
                           className="btn secondary booking-cancel-btn"
@@ -320,7 +384,11 @@ export function BookingRecords({
                           Cancel ticket
                         </button>
                       ) : (
-                        <small>{row.status === "Confirmed" ? row.actor.label : row.status}</small>
+                        <small>
+                          {row.status === "Confirmed"
+                            ? row.actor.label
+                            : row.status}
+                        </small>
                       )}
                     </td>
                   )}

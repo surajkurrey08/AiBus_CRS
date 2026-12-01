@@ -89,32 +89,57 @@ export function BookingAllowance({
       {notice && <p role="status">{notice}</p>}
       {value && (
         <>
-          <p>
-            Booking limit:{" "}
-            <strong>
-              {value.limitPaise === null
-                ? "Unlimited"
-                : money(value.limitPaise)}
-            </strong>{" "}
-            · Used: <strong>{money(value.usedPaise)}</strong> · Remaining:{" "}
-            <strong>
-              {value.remainingPaise === null
-                ? "Unlimited"
-                : money(value.remainingPaise)}
-            </strong>
-          </p>
-          <p>
-            Confirmed sales {money(value.confirmedPaise)} · Commission{" "}
-            {money(value.commissionPaise)} · Net sales payable{" "}
-            {money(value.netPayablePaise)}
-          </p>
-          <small>
-            Each accepted reservation adds its amount to Used, including pending
-            and cancelled bookings. This limit never resets automatically;
-            remaining allowance carries forward across days.
-            Net sales payable is a sales summary, not a verified outstanding
-            balance.
-          </small>
+          <div className="allowance-metrics">
+            <div>
+              <span>Booking limit</span>
+              <strong>
+                {value.limitPaise === null
+                  ? "Unlimited"
+                  : money(value.limitPaise)}
+              </strong>
+            </div>
+            <div>
+              <span>Used</span>
+              <strong>{money(value.usedPaise)}</strong>
+            </div>
+            <div className="allowance-remaining">
+              <span>Remaining</span>
+              <strong>
+                {value.remainingPaise === null
+                  ? "Unlimited"
+                  : money(value.remainingPaise)}
+              </strong>
+            </div>
+          </div>
+          {value.remainingPaise !== null && (
+            <div className="allowance-usage">
+              <progress
+                aria-label="Booking allowance used"
+                max={Math.max(
+                  1,
+                  (value.limitPaise || 0) + (value.allowancePaise || 0),
+                )}
+                value={Math.min(
+                  value.usedPaise || 0,
+                  (value.limitPaise || 0) + (value.allowancePaise || 0),
+                )}
+              />
+            </div>
+          )}
+          <div className="allowance-sales">
+            <div>
+              <span>Confirmed sales</span>
+              <strong>{money(value.confirmedPaise)}</strong>
+            </div>
+            <div>
+              <span>Commission earned</span>
+              <strong>{money(value.commissionPaise)}</strong>
+            </div>
+            <div>
+              <span>Net sales payable</span>
+              <strong>{money(value.netPayablePaise)}</strong>
+            </div>
+          </div>
           {value.remainingPaise === 0 && (
             <p role="alert">
               Limit reached. Contact your operator with your remittance
@@ -122,7 +147,7 @@ export function BookingAllowance({
             </p>
           )}
           {agentId && (
-          <div className="booking-allowance-controls">
+            <div className="booking-allowance-controls">
               <p>
                 Only restore allowance after independently checking receipt of
                 the agent's payment. This records an acknowledgement; it does

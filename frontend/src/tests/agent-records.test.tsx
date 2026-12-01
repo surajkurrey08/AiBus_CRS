@@ -7,50 +7,116 @@ import { AgentRecordsPage } from "../features/agents/AgentRecordsPage";
 vi.mock("../api/client", () => ({ api: vi.fn() }));
 
 it("lists agents without bookings and opens only the selected agent's dated records", async () => {
-  vi.mocked(api).mockImplementation(async path =>
+  vi.mocked(api).mockImplementation(async (path) =>
     path.startsWith("/operator/agents?")
-      ? { data: [
-          { id: "one", agencyName: "First Agency", status: "Active" },
-          { id: "two", agencyName: "Second Agency", status: "Suspended" },
-        ] }
+      ? {
+          data: [
+            { id: "one", agencyName: "First Agency", status: "Active" },
+            { id: "two", agencyName: "Second Agency", status: "Suspended" },
+          ],
+        }
       : { data: { page: 1, pages: 1, bookings: [], totals: [] } },
   );
-  render(<AgentRecordsPage staff={[
-    { _id: "staff-a", name: "Internal Booking Agent", role: "booking_staff", active: true },
-    { _id: "manager-a", name: "Internal Manager", role: "manager", active: true },
-  ]} />);
-  expect(await screen.findByRole("button", { name: /First Agency/ })).toBeTruthy();
+  render(
+    <AgentRecordsPage
+      staff={[
+        {
+          _id: "staff-a",
+          name: "Internal Booking Agent",
+          role: "booking_staff",
+          active: true,
+        },
+        {
+          _id: "manager-a",
+          name: "Internal Manager",
+          role: "manager",
+          active: true,
+        },
+      ]}
+    />,
+  );
+  expect(
+    await screen.findByRole("button", { name: /First Agency/ }),
+  ).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /Second Agency/ }));
-  expect(await screen.findByRole("heading", { name: "Second Agency" })).toBeTruthy();
-  await waitFor(() => expect(api).toHaveBeenLastCalledWith(
-    "/operator/agents/two/records?page=1", expect.anything(),
-  ));
-  fireEvent.change(screen.getByLabelText("Booked from (IST)"), { target: { value: "2020-01-01" } });
-  fireEvent.change(screen.getByLabelText("Booked to (IST)"), { target: { value: "2020-01-31" } });
+  expect(
+    await screen.findByRole("heading", { name: "Second Agency" }),
+  ).toBeTruthy();
+  await waitFor(() =>
+    expect(api).toHaveBeenLastCalledWith(
+      "/operator/agents/two/records?page=1",
+      expect.anything(),
+    ),
+  );
+  fireEvent.change(screen.getByLabelText("Booked from (IST)"), {
+    target: { value: "2020-01-01" },
+  });
+  fireEvent.change(screen.getByLabelText("Booked to (IST)"), {
+    target: { value: "2020-01-31" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Apply dates" }));
-  await waitFor(() => expect(api).toHaveBeenLastCalledWith(
-    "/operator/agents/two/records?from=2020-01-01&to=2020-01-31&page=1", expect.anything(),
-  ));
+  await waitFor(() =>
+    expect(api).toHaveBeenLastCalledWith(
+      "/operator/agents/two/records?from=2020-01-01&to=2020-01-31&page=1",
+      expect.anything(),
+    ),
+  );
   fireEvent.click(screen.getByRole("button", { name: "All history" }));
-  await waitFor(() => expect(api).toHaveBeenLastCalledWith(
-    "/operator/agents/two/records?page=1", expect.anything(),
-  ));
+  await waitFor(() =>
+    expect(api).toHaveBeenLastCalledWith(
+      "/operator/agents/two/records?page=1",
+      expect.anything(),
+    ),
+  );
+  fireEvent.change(screen.getByLabelText("Search bookings"), {
+    target: { value: "AI-TEST" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  await waitFor(() =>
+    expect(api).toHaveBeenLastCalledWith(
+      "/operator/agents/two/records?page=1&q=AI-TEST",
+      expect.anything(),
+    ),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Back to agents" }));
+  fireEvent.change(screen.getByLabelText("Search agents"), {
+    target: { value: "Internal Booking" },
+  });
+  expect(screen.queryByRole("button", { name: /First Agency/ })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Search agents"), {
+    target: { value: "" },
+  });
   expect(screen.getByRole("button", { name: /First Agency/ })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Internal Manager/ })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: /Internal Booking Agent/ }));
-  await waitFor(() => expect(api).toHaveBeenLastCalledWith(
-    expect.stringMatching(/^\/operator\/staff\/staff-a\/booking-records\?/), expect.anything(),
-  ));
+  fireEvent.click(
+    screen.getByRole("button", { name: /Internal Booking Agent/ }),
+  );
+  await waitFor(() =>
+    expect(api).toHaveBeenLastCalledWith(
+      expect.stringMatching(/^\/operator\/staff\/staff-a\/booking-records\?/),
+      expect.anything(),
+    ),
+  );
 });
 
 it("lets operator cancel a confirmed booking from agent booking history", async () => {
   vi.mocked(api).mockImplementation(async (path, options) => {
     if (path.startsWith("/operator/agents?")) {
-      return { data: [{ id: "one", agencyName: "First Agency", status: "Active" }] };
+      return {
+        data: [{ id: "one", agencyName: "First Agency", status: "Active" }],
+      };
     }
-    if (options?.method === "POST" && path === "/operator/bookings/bk-hist-1/cancel") {
-      return { data: { bookingId: "bk-hist-1", status: "Cancelled", releasedSeats: ["2L"] } };
+    if (
+      options?.method === "POST" &&
+      path === "/operator/bookings/bk-hist-1/cancel"
+    ) {
+      return {
+        data: {
+          bookingId: "bk-hist-1",
+          status: "Cancelled",
+          releasedSeats: ["2L"],
+        },
+      };
     }
     return {
       data: {
@@ -64,7 +130,11 @@ it("lets operator cancel a confirmed booking from agent booking history", async 
             reference: "AB-HIST-1",
             createdAt: "2030-12-01T10:00:00.000Z",
             actor: { label: "Travel Agent", name: "First Agency" },
-            trip: { routeName: "Pune -> Mumbai", carRegistration: "MH12AB1234", journeyDate: "2030-12-05" },
+            trip: {
+              routeName: "Pune -> Mumbai",
+              carRegistration: "MH12AB1234",
+              journeyDate: "2030-12-05",
+            },
             status: "Confirmed",
             paymentStatus: "Paid",
             passengers: [{ name: "Amit Shah", seat: "2L" }],
@@ -78,7 +148,9 @@ it("lets operator cancel a confirmed booking from agent booking history", async 
   render(<AgentRecordsPage staff={[]} />);
   fireEvent.click(await screen.findByRole("button", { name: /First Agency/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Cancel ticket" }));
-  fireEvent.change(screen.getByLabelText("Cancellation reason"), { target: { value: "Passenger requested" } });
+  fireEvent.change(screen.getByLabelText("Cancellation reason"), {
+    target: { value: "Passenger requested" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Confirm cancellation" }));
 
   await waitFor(() =>
