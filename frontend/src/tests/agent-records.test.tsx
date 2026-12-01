@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
-import { api } from "../api/client";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { api, downloadBookingIncomeExport } from "../api/client";
 import { AgentRecordsPage } from "../features/agents/AgentRecordsPage";
 
-vi.mock("../api/client", () => ({ api: vi.fn() }));
+vi.mock("../api/client", () => ({
+  api: vi.fn(),
+  downloadBookingIncomeExport: vi.fn().mockResolvedValue(undefined),
+}));
+
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/");
+});
 
 it("lists agents without bookings and opens only the selected agent's dated records", async () => {
   vi.mocked(api).mockImplementation(async (path) =>
@@ -225,4 +233,25 @@ it("displays agent-wise booking counts, commission cut, and net receivable in op
   expect(screen.getByText(/2 confirmed/i)).toBeTruthy();
   expect(screen.getByText(/- ₹100\.00/)).toBeTruthy();
   expect(screen.getAllByText(/₹900\.00/)).toHaveLength(2);
+
+  fireEvent.click(screen.getByRole("button", { name: /Excel/i }));
+  await waitFor(() =>
+    expect(downloadBookingIncomeExport).toHaveBeenCalledWith("agents", "xlsx", {
+      dateBasis: "booking",
+    }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: /som/ }));
+  expect(await screen.findByRole("heading", { name: "som" })).toBeTruthy();
+  expect(window.location.search).toContain("aId=staff-som");
+  fireEvent.click(screen.getByRole("button", { name: /Excel/i }));
+  await waitFor(() =>
+    expect(downloadBookingIncomeExport).toHaveBeenLastCalledWith("agents", "xlsx", {
+      dateBasis: "booking",
+      agentId: "staff:staff-som",
+    }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Back to agents" }));
+  expect(await screen.findByText(/Agent Commission Cut/i)).toBeTruthy();
 });

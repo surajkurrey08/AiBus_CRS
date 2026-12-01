@@ -21,6 +21,13 @@ import {
 import { dateOnly } from "../validators/common.schemas.js";
 import * as R from "../services/platform-read.service.js";
 import * as A from "../services/platform-admin.service.js";
+import { generateBookingIncomeReport } from "../services/booking-income-report.service.js";
+import {
+  exportReportPdf,
+  exportReportWorkbook,
+  type ExportFormat,
+  type ExportScope,
+} from "../services/report-export.service.js";
 import {
   profilePermissions,
   platformPermissions,
@@ -342,6 +349,44 @@ export function platformRouter(config: Config, limiter?: Limiter) {
       }),
     );
   }
+  router.get(
+    "/reports/booking-income",
+    asyncRoute(async (req, res) => {
+      ok(res, await generateBookingIncomeReport(req.auth, "admin", req.query));
+    }),
+  );
+  router.get(
+    "/reports/booking-income/export",
+    asyncRoute(async (req, res) => {
+      const { scope, format, ...filters } = z
+        .object({
+          scope: z
+            .enum(["summary", "details", "agents", "api-partners"])
+            .default("summary"),
+          format: z.enum(["xlsx", "pdf"]).default("xlsx"),
+        })
+        .passthrough()
+        .parse(req.query);
+      const report = await generateBookingIncomeReport(
+        req.auth,
+        "admin",
+        filters,
+        true,
+      );
+      const buffer =
+        format === "pdf"
+          ? await exportReportPdf(report, scope as ExportScope)
+          : await exportReportWorkbook(report, scope as ExportScope);
+      res
+        .type(
+          format === "pdf"
+            ? "application/pdf"
+            : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        .attachment(`crs-platform-${scope}-report.${format as ExportFormat}`)
+        .send(buffer);
+    }),
+  );
   router.get(
     "/reports/:name.csv",
     asyncRoute(async (req, res) => {

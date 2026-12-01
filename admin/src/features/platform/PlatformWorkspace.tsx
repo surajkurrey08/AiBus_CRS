@@ -4,6 +4,7 @@ import { connectBookingRealtime } from "../../../../frontend/src/utils/booking-r
 import { PlatformTable } from "../../components/platform/PlatformTable";
 import { PlatformDetails } from "../../components/platform/PlatformDetails";
 import { Panel } from "../../components/ui/Panel";
+import { PlatformBookingIncomeReports } from "./PlatformBookingIncomeReports";
 import {
   FinanceReviewForm,
   type ReviewField,
@@ -413,75 +414,98 @@ export function PlatformWorkspace({
   );
 }
 export function PlatformReports({ user }: { user: Identity }) {
+  const [section, setSection] = useState<"income" | "operational">("income");
   const [report, setReport] = useState("operator-performance");
   return (
     <div className="platform-section">
-      <Panel title="Platform operational reports">
-        <div className="panel-body">
-          <p>
-            Operational counts reuse monitoring and booking records. The
-            existing 15 ledger-backed reports remain in Finance with separate
-            authorization.
-          </p>
-          <label>
-            Report
-            <select value={report} onChange={(e) => setReport(e.target.value)}>
-              {[
-                "operator-performance",
-                "agency-performance",
-                "booking-source",
-                "route-bookings",
-                "bus-occupancy",
-                "confirmed-cancelled",
-                "payment-status",
-                "operational-alerts",
-              ].map((r) => (
-                <option value={r} key={r}>
-                  {r.replaceAll("-", " ")}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </Panel>
-      <PlatformTable
-        key={report}
-        title="Report records"
-        path={`/platform/reports/${report}`}
-        operators={canPlatform(user, "platform:operators:read")}
-        columns={
-          report === "bus-occupancy"
-            ? [
-                ["operator", "Operator"],
-                ["route", "Route"],
-                ["date", "Date"],
-                ["total", "Seats"],
-                ["booked", "Booked"],
-                ["available", "Available"],
-                ["occupancyPercent", "Occupancy %"],
-              ]
-            : report === "operational-alerts"
-              ? [
-                  ["operator", "Operator"],
-                  ["code", "Condition"],
-                  ["message", "Alert"],
-                ]
-              : ["confirmed-cancelled", "payment-status"].includes(report)
+      <div className="crs-admin-subnav" role="tablist" aria-label="Admin report modules">
+        <button
+          type="button"
+          className={`btn ${section === "income" ? "primary" : ""}`}
+          onClick={() => setSection("income")}
+        >
+          Booking & Income Reports
+        </button>
+        <button
+          type="button"
+          className={`btn ${section === "operational" ? "primary" : ""}`}
+          onClick={() => setSection("operational")}
+        >
+          Operational Count Reports
+        </button>
+      </div>
+      {section === "income" ? (
+        <PlatformBookingIncomeReports />
+      ) : (
+        <>
+          <Panel title="Platform operational reports">
+            <div className="panel-body">
+              <p>
+                Operational counts reuse monitoring and booking records. The
+                existing 15 ledger-backed reports remain in Finance with separate
+                authorization.
+              </p>
+              <label>
+                Report
+                <select value={report} onChange={(e) => setReport(e.target.value)}>
+                  {[
+                    "operator-performance",
+                    "agency-performance",
+                    "booking-source",
+                    "route-bookings",
+                    "bus-occupancy",
+                    "confirmed-cancelled",
+                    "payment-status",
+                    "operational-alerts",
+                  ].map((r) => (
+                    <option value={r} key={r}>
+                      {r.replaceAll("-", " ")}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </Panel>
+          <PlatformTable
+            key={report}
+            title="Report records"
+            path={`/platform/reports/${report}`}
+            operators={canPlatform(user, "platform:operators:read")}
+            columns={
+              report === "bus-occupancy"
                 ? [
-                    ["reference", "Reference"],
                     ["operator", "Operator"],
-                    ["date", "Travel date"],
-                    ["status", "Booking"],
-                    ["paymentStatus", "Payment"],
+                    ["route", "Route"],
+                    ["date", "Date"],
+                    ["total", "Seats"],
+                    ["booked", "Booked"],
+                    ["available", "Available"],
+                    ["occupancyPercent", "Occupancy %"],
                   ]
-                : [
-                    ["group", "Group"],
-                    ["bookings", "Bookings"],
-                    ["confirmed", "Confirmed"],
-                    ["cancelled", "Cancelled"],
-                  ]
-        }
-      />
+                : report === "operational-alerts"
+                  ? [
+                      ["operator", "Operator"],
+                      ["code", "Condition"],
+                      ["message", "Alert"],
+                    ]
+                  : ["confirmed-cancelled", "payment-status"].includes(report)
+                    ? [
+                        ["reference", "Reference"],
+                        ["operator", "Operator"],
+                        ["date", "Travel date"],
+                        ["status", "Booking"],
+                        ["paymentStatus", "Payment"],
+                      ]
+                    : [
+                        ["group", "Group"],
+                        ["bookings", "Bookings"],
+                        ["confirmed", "Confirmed"],
+                        ["cancelled", "Cancelled"],
+                      ]
+            }
+          />
+        </>
+      )}
     </div>
   );
 }

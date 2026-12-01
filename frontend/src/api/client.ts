@@ -167,3 +167,33 @@ export async function downloadFinancialReport(name: string, query: Record<string
  if (!response.ok) { const body = await readApiResponse(response); throw Error(body.error?.message || 'Financial export failed'); }
  const url = URL.createObjectURL(await response.blob()), link = document.createElement('a'); link.href = url; link.download = 'aibus-finance.csv'; link.click(); URL.revokeObjectURL(url);
 }
+
+export async function downloadBookingIncomeExport(
+  scope: "summary" | "details" | "agents" | "api-partners",
+  format: "xlsx" | "pdf",
+  query: Record<string, string>,
+  retry = true,
+): Promise<void> {
+  const params = new URLSearchParams({ ...query, scope, format });
+  const response = await fetch(
+    `/api/v1/operator/reports/booking-income/export?${params}`,
+    {
+      credentials: "include",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
+  if (response.status === 401 && retry) {
+    await refreshSession();
+    return downloadBookingIncomeExport(scope, format, query, false);
+  }
+  if (!response.ok) {
+    const body = await readApiResponse(response);
+    throw new Error(body.error?.message || "Report export failed");
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `crs-operator-${scope}-report.${format}`;
+  link.click();
+  URL.revokeObjectURL(url);
+}

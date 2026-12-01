@@ -117,3 +117,33 @@ export async function downloadPlatformCsv(path: string, query: string, retry = t
  if (!response.ok) { const body = await readApiResponse(response); throw Error(body.error?.message || 'Platform export failed'); }
  const url = URL.createObjectURL(await response.blob()), link = document.createElement('a'); link.href = url; link.download = 'aibus-platform-report.csv'; link.click(); URL.revokeObjectURL(url);
 }
+
+export async function downloadPlatformBookingIncomeExport(
+ scope: "summary" | "details" | "agents" | "api-partners",
+ format: "xlsx" | "pdf",
+ query: Record<string, string>,
+ retry = true,
+): Promise<void> {
+ const params = new URLSearchParams({ ...query, scope, format });
+ const response = await fetch(
+  `/api/v1/platform/reports/booking-income/export?${params}`,
+  {
+   credentials: "include",
+   headers: { Authorization: `Bearer ${accessToken}`, "X-Aibus-Client": "admin" },
+  },
+ );
+ if (response.status === 401 && retry) {
+  await refreshSession();
+  return downloadPlatformBookingIncomeExport(scope, format, query, false);
+ }
+ if (!response.ok) {
+  const body = await readApiResponse(response);
+  throw new Error(body.error?.message || "Platform report export failed");
+ }
+ const url = URL.createObjectURL(await response.blob());
+ const link = document.createElement("a");
+ link.href = url;
+ link.download = `crs-platform-${scope}-report.${format}`;
+ link.click();
+ URL.revokeObjectURL(url);
+}

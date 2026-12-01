@@ -17,6 +17,7 @@ import { api } from "../api/client";
 vi.mock("../api/client", () => ({
   api: vi.fn(),
   downloadPlatformCsv: vi.fn(),
+  downloadPlatformBookingIncomeExport: vi.fn(),
   logout: vi.fn(),
   authState: () => ({ accessToken: "", user: null }),
   subscribeAuth: () => () => {},

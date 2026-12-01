@@ -81,6 +81,7 @@ import { SeatInventory } from "../features/inventory/SeatInventory.tsx";
 import { AgentsPage } from "../features/agents/AgentsPage.tsx";
 import { AgentRecordsPage } from "../features/agents/AgentRecordsPage.tsx";
 import { AgentCommissionOverviewPanel } from "../features/agents/AgentCommissionOverviewPanel.tsx";
+import { BookingIncomeReports } from "../features/reports/BookingIncomeReports.tsx";
 import { TripCalendar } from "../features/trips/TripCalendar.tsx";
 import { CarMaster } from "../features/car-master/CarMaster";
 import { VehicleOwnersPage } from "../features/vehicle-owner/VehicleOwnersPage";
@@ -176,6 +177,7 @@ function Dashboard() {
     index === 15 ? "Master" :
       agentWorkspace && index === 0 ? "Bookings" : nav[index][0];
   const counterGuard = useRef<((proceed: () => void) => void) | null>(null);
+  const [reportSection, setReportSection] = useState<"income" | "charts">("income");
   const permitted = (p: string) => ws.user.permissions.includes(p);
   const canOpenPage = (target: number) =>
     canOpenWorkspacePage(ws.user.role, target) &&
@@ -1188,7 +1190,33 @@ function Dashboard() {
           {page === 9 && permitted("finance:read") && <FinanceHub />}
           {page === 10 && (
             <>
-              <div className="report-range">
+              {!ws.demo && permitted("finance:read") && (
+                <div className="crs-report-subnav" role="tablist" aria-label="Operator report modules" style={{ marginBottom: "14px" }}>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={reportSection === "income"}
+                    className={`crs-report-subnav-btn ${reportSection === "income" ? "active" : ""}`}
+                    onClick={() => setReportSection("income")}
+                  >
+                    Booking & Income Reports
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={reportSection === "charts"}
+                    className={`crs-report-subnav-btn ${reportSection === "charts" ? "active" : ""}`}
+                    onClick={() => setReportSection("charts")}
+                  >
+                    Revenue Charts & Settlements
+                  </button>
+                </div>
+              )}
+              {!ws.demo && permitted("finance:read") && reportSection === "income" ? (
+                <BookingIncomeReports />
+              ) : (
+                <>
+                  <div className="report-range">
                 <label>
                   From
                   <input
@@ -1273,11 +1301,13 @@ function Dashboard() {
                   ["date", "Settled on"],
                   ["amount", "Net amount"],
                   ["commission", "Commission"],
-                  ["status", "Status"],
-                ]}
-                title="settlements"
-                exportable
-              />
+                    ["status", "Status"],
+                  ]}
+                  title="settlements"
+                  exportable
+                />
+                </>
+              )}
             </>
           )}
           {page === 11 && <LiveSettings />}

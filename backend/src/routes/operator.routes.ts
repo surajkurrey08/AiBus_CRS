@@ -51,6 +51,13 @@ import {
 } from "../services/inventory.service.js";
 
 import { analytics } from "../services/analytics.service.js";
+import { generateBookingIncomeReport } from "../services/booking-income-report.service.js";
+import {
+  exportReportPdf,
+  exportReportWorkbook,
+  type ExportFormat,
+  type ExportScope,
+} from "../services/report-export.service.js";
 
 import { counterRouter } from "./counter.routes.js";
 import { createScheduledTrip } from "../services/trip-scheduling.service.js";
@@ -1528,6 +1535,48 @@ export function operatorRouter(config: Config) {
         );
       }),
     );
+  router.get(
+    "/reports/booking-income",
+    permit("finance:read"),
+    asyncRoute(async (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      ok(res, await generateBookingIncomeReport(req.auth, "operator", req.query));
+    }),
+  );
+  router.get(
+    "/reports/booking-income/export",
+    permit("finance:read"),
+    asyncRoute(async (req, res) => {
+      const { scope, format, ...filters } = z
+        .object({
+          scope: z
+            .enum(["summary", "details", "agents", "api-partners"])
+            .default("summary"),
+          format: z.enum(["xlsx", "pdf"]).default("xlsx"),
+        })
+        .passthrough()
+        .parse(req.query);
+      const report = await generateBookingIncomeReport(
+        req.auth,
+        "operator",
+        filters,
+        true,
+      );
+      const buffer =
+        format === "pdf"
+          ? await exportReportPdf(report, scope as ExportScope)
+          : await exportReportWorkbook(report, scope as ExportScope);
+      res.setHeader("Cache-Control", "no-store");
+      res
+        .type(
+          format === "pdf"
+            ? "application/pdf"
+            : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        .attachment(`crs-operator-${scope}-report.${format as ExportFormat}`)
+        .send(buffer);
+    }),
+  );
   router.get(
     "/reports/revenue.csv",
     permit("finance:read"),

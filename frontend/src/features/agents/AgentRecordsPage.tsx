@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Pencil } from "lucide-react";
-import { api } from "../../api/client";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, FileSpreadsheet, Pencil } from "lucide-react";
+import { api, downloadBookingIncomeExport } from "../../api/client";
 import { BookingRecords } from "../../components/BookingRecords";
 import { BookingAllowance } from "./BookingAllowance";
 import { Panel } from "../../components";
@@ -12,6 +12,45 @@ type Agent = {
   status: string;
   staff?: boolean;
 };
+
+function readAgentSelection(): Agent | undefined {
+  if (typeof window === "undefined") return undefined;
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get("aId");
+  const name = params.get("aName");
+  if (!id || !name) return undefined;
+  return {
+    id,
+    agencyName: name,
+    status: params.get("aStatus") || "Active",
+    staff: params.get("aStaff") === "1",
+  };
+}
+
+function writeAgentSelection(
+  agent: Agent | undefined,
+  mode: "push" | "replace" = "push",
+): boolean {
+  if (typeof window === "undefined") return false;
+  const url = new URL(window.location.href);
+  const syncParam = (key: string, val: string) => {
+    if (val) url.searchParams.set(key, val);
+    else url.searchParams.delete(key);
+  };
+  syncParam("aId", agent?.id || "");
+  syncParam("aName", agent?.agencyName || "");
+  syncParam("aStatus", agent?.status || "");
+  syncParam("aStaff", agent?.staff ? "1" : "");
+  const nextHref = `${url.pathname}${url.search}${url.hash}`;
+  const currentHref = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (nextHref === currentHref) return false;
+  if (mode === "push") {
+    window.history.pushState({ crsAgentSelection: agent ?? null }, "", nextHref);
+    return true;
+  }
+  window.history.replaceState({ crsAgentSelection: agent ?? null }, "", nextHref);
+  return false;
+}
 export type AgentStaffMember = {
   id?: string;
   _id?: string;
@@ -97,7 +136,9 @@ export function AgentRecordsPage({
     commissionRate: number;
   }) => void;
 }) {
-  const [selection, setSelection] = useState<Agent>();
+  const [selection, setSelection] = useState<Agent | undefined>(
+    readAgentSelection,
+  );
   const [agentSearch, setAgentSearch] = useState("");
   const [agents, setAgents] = useState<Agent[]>();
   const [summary, setSummary] = useState<AgentSummaryResponse>();
@@ -112,7 +153,40 @@ export function AgentRecordsPage({
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState("");
+  const [exporting, setExporting] = useState(false);
   const [revision, setRevision] = useState(0);
+  const historyDepthRef = useRef(0);
+  const suppressPopRef = useRef(0);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (suppressPopRef.current > 0) {
+        suppressPopRef.current -= 1;
+        return;
+      }
+      setSelection(readAgentSelection());
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  function openAgentSelection(agent: Agent) {
+    if (writeAgentSelection(agent, "push")) {
+      historyDepthRef.current += 1;
+    }
+    setSelection(agent);
+  }
+
+  function closeAgentSelection() {
+    setSelection(undefined);
+    if (historyDepthRef.current > 0) {
+      historyDepthRef.current -= 1;
+      suppressPopRef.current += 1;
+      window.history.back();
+      return;
+    }
+    writeAgentSelection(undefined, "push");
+  }
 
   const bookingStaff = staff.flatMap((user) => {
     const id = user.id || user._id;
@@ -177,17 +251,48 @@ export function AgentRecordsPage({
     return () => controller.abort();
   }, [page, revision, refreshKey, dateFilter]);
 
+  async function handleExportAgentExcel(target?: Agent) {
+    setExporting(true);
+    setError("");
+    try {
+      await downloadBookingIncomeExport("agents", "xlsx", {
+        dateBasis: "booking",
+        ...(dateFilter.from && dateFilter.to
+          ? { from: dateFilter.from, to: dateFilter.to }
+          : {}),
+        ...(target
+          ? { agentId: `${target.staff ? "staff" : "agency"}:${target.id}` }
+          : {}),
+      });
+    } catch (issue: any) {
+      setError(issue.message || "Failed to export agent Excel report");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   if (selection) {
     return (
       <Panel
         title={selection.agencyName}
         aside={
-          <button
-            className="btn secondary"
-            onClick={() => setSelection(undefined)}
-          >
-            <ArrowLeft size={16} aria-hidden="true" /> Back to agents
-          </button>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={exporting}
+              onClick={() => void handleExportAgentExcel(selection)}
+            >
+              <FileSpreadsheet size={15} aria-hidden="true" />
+              {exporting ? "Exporting…" : "Excel (.xlsx)"}
+            </button>
+            <button
+              className="btn secondary"
+              onClick={closeAgentSelection}
+            >
+              <ArrowLeft size={16} aria-hidden="true" /> Back to agents
+            </button>
+          </div>
         }
       >
         {selection.staff && <BookingAllowance agentId={selection.id} />}
@@ -255,7 +360,20 @@ export function AgentRecordsPage({
   return (
     <Panel
       title={agents ? `Agents (${total + bookingStaff.length})` : "Agents"}
-      aside={action}
+      aside={
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn secondary"
+            disabled={exporting}
+            onClick={() => void handleExportAgentExcel()}
+          >
+            <FileSpreadsheet size={15} aria-hidden="true" />
+            {exporting ? "Exporting…" : "Excel (.xlsx)"}
+          </button>
+          {action}
+        </div>
+      }
     >
       <div className="booking-records">
         <p>
@@ -399,7 +517,7 @@ export function AgentRecordsPage({
                         <button
                           type="button"
                           className="agent-row-trigger"
-                          onClick={() => setSelection(row.selection)}
+                          onClick={() => openAgentSelection(row.selection)}
                         >
                           <strong>{row.name}</strong>
                           <small>
@@ -476,7 +594,7 @@ export function AgentRecordsPage({
                         <button
                           type="button"
                           className="btn secondary agent-mini-btn"
-                          onClick={() => setSelection(row.selection)}
+                          onClick={() => openAgentSelection(row.selection)}
                         >
                           View bookings{" "}
                           <ArrowRight size={14} aria-hidden="true" />
