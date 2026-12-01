@@ -6,6 +6,9 @@
   --signin-split: 48.3%;
   --signin-art-size: max(100%, 200dvh) max(50vw, 100dvh);
   position: relative;
+  width: 100%;
+  max-width: none;
+  margin: 0;
   min-height: 100dvh;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
