@@ -16,6 +16,7 @@ const ws = vi.hoisted(() => ({
 
 vi.mock("../context/WorkspaceContext", () => ({ useWorkspace: () => ws }));
 vi.mock("../api/client", () => ({ api: vi.fn(async (path: string) => ({ data: path.includes("vehicle-layouts") ? [
+  { _id: "car-muv6", name: "SUV / MUV (6+1)", vehicleType: "Car", seats: Array(7).fill({}) },
   { _id: "mini", name: "Traveller", vehicleType: "Mini Bus", seats: Array(13).fill({}) },
   { _id: "bus", name: "Coach", vehicleType: "Bus", seats: Array(41).fill({}) },
 ] : [] })) }));
@@ -78,8 +79,13 @@ it("filters saved layouts by vehicle type and displays their passenger capacity"
   const user = userEvent.setup();
   render(<CarMaster />);
   await user.click(screen.getByRole("button", { name: "Add Vehicle" }));
+  expect(await screen.findByRole("option", { name: "SUV / MUV (6+1) (6 passengers)" })).toBeTruthy();
+  expect(screen.queryByRole("option", { name: /Traveller/ })).toBeNull();
+  await user.selectOptions(screen.getByLabelText(/Seat layout/), "car-muv6");
+  expect(screen.getByText("6 passenger seats + 1 driver seat")).toBeTruthy();
   await user.click(screen.getByRole("radio", { name: "Mini Bus" }));
   expect(await screen.findByRole("option", { name: "Traveller (12 passengers)" })).toBeTruthy();
+  expect(screen.queryByRole("option", { name: /SUV/ })).toBeNull();
   expect(screen.queryByRole("option", { name: /Coach/ })).toBeNull();
   await user.selectOptions(screen.getByLabelText(/Seat layout/), "mini");
   expect(screen.getByText("12 passenger seats + 1 driver seat")).toBeTruthy();

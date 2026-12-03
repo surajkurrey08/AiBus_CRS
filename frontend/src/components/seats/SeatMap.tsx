@@ -73,7 +73,14 @@ export function SeatMap({
     )));
 
   // Detect 6/7-seater MUV/SUV vs 4-seater Sedan
+  const hasCustomCarSeats = isCar && seats.some((s) => s.number.startsWith("CS-"));
+  const minCarRow = seats.length ? Math.min(...seats.map((s) => s.row ?? 0)) : 0;
+  const carGridRows = seats.length
+    ? Math.max(2, ...seats.map((s) => (s.row ?? 0) - minCarRow + 1))
+    : 2;
+  const carGridColumns = Math.max(3, ...seats.map((s) => (s.column ?? 0) + 1));
   const isMuv =
+    carGridRows >= 3 ||
     seats.some((s) => s.row === 3 || s.number.startsWith("3")) ||
     seats.filter((s) => !s.isDriver && s.number !== "D").length >= 6;
 
@@ -94,15 +101,16 @@ export function SeatMap({
 
   // Rows mapping for Car Cabin layout
   const rowsMap: Record<number, InventorySeat[]> = {};
-  if (isCar) {
+  if (isCar && !hasCustomCarSeats) {
     seats.forEach((seat) => {
       const r =
-        seat.row ||
-        (seat.number.startsWith("3")
-          ? 3
-          : seat.number.startsWith("2")
-            ? 2
-            : 1);
+        typeof seat.row === "number"
+          ? seat.row
+          : seat.number.startsWith("3")
+            ? 3
+            : seat.number.startsWith("2")
+              ? 2
+              : 1;
       if (!rowsMap[r]) rowsMap[r] = [];
       rowsMap[r].push(seat);
     });
@@ -426,58 +434,89 @@ export function SeatMap({
             /* TOP-DOWN CAR BLUEPRINT FRAME (Engineering CAD Wireframe) */
             <div
               className={`car-blueprint-container ${isMuv ? "muv-chassis" : "sedan-chassis"}`}
-              style={{ height: isMuv ? "410px" : "338px" }}
+              style={{
+                height: hasCustomCarSeats
+                  ? isMuv
+                    ? `${carGridRows > 4 ? 432 + (carGridRows - 4) * 50 : 432}px`
+                    : "338px"
+                  : isMuv
+                    ? "410px"
+                    : "338px",
+              }}
             >
               <CarBlueprint isMuv={isMuv} />
 
-              {/* Interactive Cabin Overlay with Physical Seats */}
-              <div className={`car-cabin-overlay ${isMuv ? "muv" : "sedan"}`}>
-                {Object.keys(rowsMap)
-                  .map(Number)
-                  .sort((a, b) => a - b)
-                  .map((rowNum) => {
-                    const rowSeats = rowsMap[rowNum];
-                    const isRow1 = rowNum === 1;
-                    const isRow2 = rowNum === 2;
-                    const rowTitle = isRow1
-                      ? "ROW 1 — FRONT CABIN"
-                      : isRow2
-                        ? isMuv
-                          ? "ROW 2 — MIDDLE ROW"
-                          : "ROW 2 — REAR BENCH"
-                        : "ROW 3 — REAR BENCH";
+              {hasCustomCarSeats ? (
+                <div
+                  className={`car-cabin-grid-overlay ${isMuv ? "muv" : "sedan"}`}
+                  style={{
+                    gridTemplateColumns: `repeat(${carGridColumns}, minmax(0, 1fr))`,
+                    gridTemplateRows: `repeat(${carGridRows}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {seats.map((seat) => (
+                    <div
+                      key={seat.number}
+                      className="car-cabin-grid-slot"
+                      style={{
+                        gridRow: seat.row - minCarRow + 1,
+                        gridColumn: seat.column + 1,
+                      }}
+                    >
+                      {renderCarSeat(seat)}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                /* Interactive Cabin Overlay with Physical Seats */
+                <div className={`car-cabin-overlay ${isMuv ? "muv" : "sedan"}`}>
+                  {Object.keys(rowsMap)
+                    .map(Number)
+                    .sort((a, b) => a - b)
+                    .map((rowNum) => {
+                      const rowSeats = rowsMap[rowNum];
+                      const isRow1 = rowNum === 1;
+                      const isRow2 = rowNum === 2;
+                      const rowTitle = isRow1
+                        ? "ROW 1 — FRONT CABIN"
+                        : isRow2
+                          ? isMuv
+                            ? "ROW 2 — MIDDLE ROW"
+                            : "ROW 2 — REAR BENCH"
+                          : "ROW 3 — REAR BENCH";
 
-                    return (
-                      <div key={rowNum} className="car-cabin-row-group">
-                        <div className="car-row-label">{rowTitle}</div>
-                        <div
-                          className={`car-row-seats ${isRow1 ? "row-front" : "row-bench"}`}
-                        >
-                          {isRow1 ? (
-                            (() => {
-                              const isDriver = (s?: InventorySeat) =>
-                                s && (s.number === "D" || s.isDriver || s.category === "driver");
-                              const driverSeat = rowSeats.find(isDriver) || rowSeats[1];
-                              const fpSeat = rowSeats.find((s) => !isDriver(s)) || rowSeats[0];
-                              return (
-                                <>
-                                  {fpSeat && renderCarSeat(fpSeat)}
-                                  <div className="center-console" aria-hidden="true">
-                                    <div className="gear-knob" />
-                                    <span>PRND</span>
-                                  </div>
-                                  {driverSeat && renderCarSeat(driverSeat)}
-                                </>
-                              );
-                            })()
-                          ) : (
-                            rowSeats.map(renderCarSeat)
-                          )}
+                      return (
+                        <div key={rowNum} className="car-cabin-row-group">
+                          <div className="car-row-label">{rowTitle}</div>
+                          <div
+                            className={`car-row-seats ${isRow1 ? "row-front" : "row-bench"}`}
+                          >
+                            {isRow1 ? (
+                              (() => {
+                                const isDriver = (s?: InventorySeat) =>
+                                  s && (s.number === "D" || s.isDriver || s.category === "driver");
+                                const driverSeat = rowSeats.find(isDriver) || rowSeats[1];
+                                const fpSeat = rowSeats.find((s) => !isDriver(s)) || rowSeats[0];
+                                return (
+                                  <>
+                                    {fpSeat && renderCarSeat(fpSeat)}
+                                    <div className="center-console" aria-hidden="true">
+                                      <div className="gear-knob" />
+                                      <span>PRND</span>
+                                    </div>
+                                    {driverSeat && renderCarSeat(driverSeat)}
+                                  </>
+                                );
+                              })()
+                            ) : (
+                              rowSeats.map(renderCarSeat)
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-              </div>
+                      );
+                    })}
+                </div>
+              )}
             </div>
           ) : (
             <div className="counter-bus">

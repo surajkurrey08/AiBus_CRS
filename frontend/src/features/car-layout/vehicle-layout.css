@@ -49,11 +49,16 @@
 
 .vehicle-layout-preview-car .vehicle-layout-preview {
   position: absolute;
-  inset: 37% 23% 24%;
+  inset: 37% 22% 24%;
   margin: 0;
   padding: 0;
+  gap: 5px;
   background: transparent;
   overflow: auto;
+}
+
+.vehicle-layout-preview-car.is-muv .vehicle-layout-preview {
+  inset: 31% 21% 19%;
 }
 
 .vehicle-layout-preview-car .vehicle-layout-preview span {
@@ -61,8 +66,51 @@
   place-items: center;
   min-width: 0;
   padding: 2px;
+  font-size: 11px;
   overflow-wrap: anywhere;
   font-weight: 600;
+}
+
+.vehicle-layout-preview-car .vehicle-layout-preview .driver-position,
+.mini-bus-preview-seat.driver-position {
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.vehicle-layout-summary-note {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.bus-designer-preview {
+  width: min(100%, 360px);
+  margin: 12px 0;
+  padding: 12px;
+  border: 2px solid #475569;
+  border-radius: 22px 22px 14px 14px;
+  background: #f8fafc;
+}
+
+.bus-cabin-windshield {
+  margin-bottom: 10px;
+  padding: 8px 6px;
+  border: 1px solid #334155;
+  border-radius: 8px 8px 14px 14px;
+  background: linear-gradient(160deg, #527389, #233a4d 78%);
+  color: #fff;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.bus-designer-preview .vehicle-layout-preview {
+  margin: 0;
+  max-width: none;
+  padding: 6px;
+  background: #eef3f7;
+  border: 1px solid #cbd5e1;
 }
 
 .mini-bus-designer-preview {
@@ -147,6 +195,10 @@
 
 .vehicle-layout-preview-pane .vehicle-layout-preview-car {
   width: min(100%, 280px);
+}
+
+.vehicle-layout-preview-pane .vehicle-layout-preview-car.is-muv {
+  width: min(100%, 272px);
 }
 
 @media (max-width: 850px) {

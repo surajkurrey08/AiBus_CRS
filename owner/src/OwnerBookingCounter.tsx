@@ -663,22 +663,25 @@ export function OwnerBookingCounter({ onBooked }: { onBooked?: () => void }) {
     }
   }
 
+  const cabinType = selectedTrip?.busType.trim().toLowerCase().replace(/[_-]+/g, " ") || "";
+  const miniBusType = cabinType === "mini bus" || cabinType === "minibus";
+  const carType = cabinType === "car" || cabinType === "custom car" || /sedan|muv|suv/.test(cabinType);
+
   const isMiniBus = useMemo(
     () =>
       !!selectedTrip &&
       displayedSeats.length > 0 &&
       !displayedSeats.some((s) => s.deck === "upper") &&
-      (selectedTrip.busType.toLowerCase().includes("mini") ||
-        displayedSeats.some((s) => s.number.startsWith("CS-"))),
-    [selectedTrip, displayedSeats],
+      miniBusType,
+    [selectedTrip, displayedSeats, miniBusType],
   );
 
   const isCarLayout = useMemo(
     () =>
-      !displayedSeats.some((s) => s.number.startsWith("CS-")) &&
+      cabinType !== "bus" &&
       !displayedSeats.some((s) => s.deck === "upper") &&
       !isMiniBus &&
-      displayedSeats.some(
+      (carType || (!displayedSeats.some((s) => s.number.startsWith("CS-")) && displayedSeats.some(
         (s) =>
           s.number === "FP" ||
           s.number === "D" ||
@@ -686,29 +689,56 @@ export function OwnerBookingCounter({ onBooked }: { onBooked?: () => void }) {
           s.category === "driver" ||
           s.category === "front_passenger" ||
           ["2L", "2M", "2R", "3L", "3M", "3R"].includes(s.number),
-      ),
-    [displayedSeats, isMiniBus],
+      ))),
+    [displayedSeats, isMiniBus, cabinType, carType],
+  );
+
+  const hasCustomCarSeats =
+    isCarLayout && displayedSeats.some((s) => s.number.startsWith("CS-"));
+
+  const minCarRow = useMemo(
+    () =>
+      displayedSeats.length
+        ? Math.min(...displayedSeats.map((s) => s.row ?? 0))
+        : 0,
+    [displayedSeats],
+  );
+
+  const carGridRows = useMemo(
+    () =>
+      displayedSeats.length
+        ? Math.max(2, ...displayedSeats.map((s) => (s.row ?? 0) - minCarRow + 1))
+        : 2,
+    [displayedSeats, minCarRow],
+  );
+
+  const carGridColumns = useMemo(
+    () => Math.max(3, ...displayedSeats.map((s) => (s.column ?? 0) + 1)),
+    [displayedSeats],
   );
 
   const isMuv = useMemo(
     () =>
+      carGridRows >= 3 ||
       displayedSeats.some((s) => s.row === 3 || s.number.startsWith("3")) ||
       displayedSeats.filter((s) => !s.isDriver && s.number !== "D").length >= 6,
-    [displayedSeats],
+    [displayedSeats, carGridRows],
   );
 
   const hasCabin = isCarLayout || isMiniBus;
 
   const carRows = useMemo(() => {
+    if (hasCustomCarSeats) return [];
     const grouped = new Map<number, OwnerSeat[]>();
     for (const seat of displayedSeats) {
       const r =
-        seat.row ||
-        (seat.number.startsWith("3")
-          ? 3
-          : seat.number.startsWith("2")
-            ? 2
-            : 1);
+        typeof seat.row === "number"
+          ? seat.row
+          : seat.number.startsWith("3")
+            ? 3
+            : seat.number.startsWith("2")
+              ? 2
+              : 1;
       const list = grouped.get(r) || [];
       list.push(seat);
       grouped.set(r, list);
@@ -719,7 +749,7 @@ export function OwnerBookingCounter({ onBooked }: { onBooked?: () => void }) {
         rowNum,
         [...rowSeats].sort((a, b) => a.column - b.column),
       ] as const);
-  }, [displayedSeats]);
+  }, [displayedSeats, hasCustomCarSeats]);
 
   const maxBusColumns = useMemo(
     () => Math.max(1, ...displayedSeats.map((s) => s.column + 1)),
@@ -1055,50 +1085,81 @@ export function OwnerBookingCounter({ onBooked }: { onBooked?: () => void }) {
                 ) : isCarLayout ? (
                   <div
                     className={`owner-car-blueprint ${isMuv ? "is-muv" : "is-sedan"}`}
-                    style={{ height: isMuv ? "378px" : "312px" }}
+                    style={{
+                      height: hasCustomCarSeats
+                        ? isMuv
+                          ? `${carGridRows > 4 ? 396 + (carGridRows - 4) * 46 : 396}px`
+                          : "312px"
+                        : isMuv
+                          ? "378px"
+                          : "312px",
+                    }}
                   >
                     <CarBlueprint isMuv={isMuv} />
-                    <div className={`owner-car-overlay ${isMuv ? "is-muv" : "is-sedan"}`}>
-                      {carRows.map(([rowNum, rowSeats]) => {
-                        const isRow1 = rowNum === 1;
-                        const isRow2 = rowNum === 2;
-                        const rowTitle = isRow1
-                          ? "ROW 1 — FRONT CABIN"
-                          : isRow2
-                            ? isMuv
-                              ? "ROW 2 — MIDDLE ROW"
-                              : "ROW 2 — REAR BENCH"
-                            : "ROW 3 — REAR BENCH";
-                        const isDriverRowSeat = (s?: OwnerSeat) =>
-                          !!s &&
-                          (s.number === "D" || s.isDriver || s.category === "driver");
-                        const driverSeat = rowSeats.find(isDriverRowSeat) || rowSeats[1];
-                        const fpSeat =
-                          rowSeats.find((s) => !isDriverRowSeat(s)) || rowSeats[0];
-
-                        return (
-                          <div key={rowNum} className="owner-car-row-group">
-                            <div className="owner-car-row-label">{rowTitle}</div>
-                            <div
-                              className={`owner-car-row-seats ${isRow1 ? "is-front" : "is-bench"}`}
-                            >
-                              {isRow1 ? (
-                                <>
-                                  {fpSeat && fpSeat !== driverSeat && renderCabinSeat(fpSeat)}
-                                  <div className="owner-center-console" aria-hidden="true">
-                                    <div className="owner-gear-knob" />
-                                    <span>PRND</span>
-                                  </div>
-                                  {driverSeat && renderCabinSeat(driverSeat)}
-                                </>
-                              ) : (
-                                rowSeats.map((seat) => renderCabinSeat(seat))
-                              )}
-                            </div>
+                    {hasCustomCarSeats ? (
+                      <div
+                        className={`owner-car-grid-overlay ${isMuv ? "is-muv" : "is-sedan"}`}
+                        style={{
+                          gridTemplateColumns: `repeat(${carGridColumns}, minmax(0, 1fr))`,
+                          gridTemplateRows: `repeat(${carGridRows}, minmax(0, 1fr))`,
+                        }}
+                      >
+                        {displayedSeats.map((seat) => (
+                          <div
+                            key={seat.number}
+                            className="owner-car-grid-slot"
+                            style={{
+                              gridRow: seat.row - minCarRow + 1,
+                              gridColumn: seat.column + 1,
+                            }}
+                          >
+                            {renderCabinSeat(seat)}
                           </div>
-                        );
-                      })}
-                    </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className={`owner-car-overlay ${isMuv ? "is-muv" : "is-sedan"}`}>
+                        {carRows.map(([rowNum, rowSeats]) => {
+                          const isRow1 = rowNum === 1;
+                          const isRow2 = rowNum === 2;
+                          const rowTitle = isRow1
+                            ? "ROW 1 — FRONT CABIN"
+                            : isRow2
+                              ? isMuv
+                                ? "ROW 2 — MIDDLE ROW"
+                                : "ROW 2 — REAR BENCH"
+                              : "ROW 3 — REAR BENCH";
+                          const isDriverRowSeat = (s?: OwnerSeat) =>
+                            !!s &&
+                            (s.number === "D" || s.isDriver || s.category === "driver");
+                          const driverSeat = rowSeats.find(isDriverRowSeat) || rowSeats[1];
+                          const fpSeat =
+                            rowSeats.find((s) => !isDriverRowSeat(s)) || rowSeats[0];
+
+                          return (
+                            <div key={rowNum} className="owner-car-row-group">
+                              <div className="owner-car-row-label">{rowTitle}</div>
+                              <div
+                                className={`owner-car-row-seats ${isRow1 ? "is-front" : "is-bench"}`}
+                              >
+                                {isRow1 ? (
+                                  <>
+                                    {fpSeat && fpSeat !== driverSeat && renderCabinSeat(fpSeat)}
+                                    <div className="owner-center-console" aria-hidden="true">
+                                      <div className="owner-gear-knob" />
+                                      <span>PRND</span>
+                                    </div>
+                                    {driverSeat && renderCabinSeat(driverSeat)}
+                                  </>
+                                ) : (
+                                  rowSeats.map((seat) => renderCabinSeat(seat))
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div

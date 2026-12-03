@@ -5,12 +5,20 @@ import { CarBlueprint } from "../../components/seats/CarBlueprint";
 import { MiniBusCabin } from "../../components/seats/MiniBusCabin";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import type { CarRecord } from "../car-master/CarMaster";
+import {
+  buildCustomVehicleSeats,
+  presetsForVehicleType,
+  VEHICLE_LAYOUT_PRESETS,
+  type LayoutSeatPosition,
+  type VehicleLayoutPreset,
+} from "./vehicleLayoutPresets";
 import "./vehicle-layout.css";
 
-type LayoutSeat = { number: string; row: number; column: number };
+type LayoutSeat = LayoutSeatPosition;
 type Vehicle = CarRecord & { seatLayout?: LayoutSeat[] };
 type SavedLayout = { _id: string; name: string; vehicleType: string; createdAt: string; seats: LayoutSeat[] };
 const savedDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "medium", timeZone: "Asia/Kolkata" });
+const DEFAULT_PRESET = VEHICLE_LAYOUT_PRESETS[0];
 
 export function VehicleLayoutEditor() {
   const ws = useWorkspace();
@@ -18,15 +26,17 @@ export function VehicleLayoutEditor() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [templateName, setTemplateName] = useState("");
   const [templateType, setTemplateType] = useState("Car");
-  const [templateCapacity, setTemplateCapacity] = useState(4);
+  const [presetId, setPresetId] = useState<string>(DEFAULT_PRESET.id);
+  const [templateCapacity, setTemplateCapacity] = useState(DEFAULT_PRESET.passengerCapacity);
   const [vehicleId, setVehicleId] = useState("");
-  const [seats, setSeats] = useState<LayoutSeat[]>([]);
-  const [columns, setColumns] = useState(4);
+  const [seats, setSeats] = useState<LayoutSeat[]>(() => DEFAULT_PRESET.seats.map((seat) => ({ ...seat })));
+  const [columns, setColumns] = useState(DEFAULT_PRESET.columns);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [templates, setTemplates] = useState<SavedLayout[]>([]);
+  const [savedOpen, setSavedOpen] = useState(false);
   const [templateError, setTemplateError] = useState("");
   const [templatesLoading, setTemplatesLoading] = useState(!ws.demo);
   const [deleteTarget, setDeleteTarget] = useState<SavedLayout | null>(null);
@@ -35,8 +45,13 @@ export function VehicleLayoutEditor() {
   const category = vehicle?.vehicleCategory;
   const vehicleType = vehicle ? (category === "Bus" || category === "Mini Bus" ? category : "Car") : templateType;
   const isCar = vehicleType === "Car";
+  const availablePresets = presetsForVehicleType(vehicleType);
+  const activePreset = availablePresets.find((item) => item.id === presetId);
+  const passengerSeatsCount = seats.filter((seat) => seat.number !== "D").length;
+  const minPreviewRow = seats.length ? Math.min(...seats.map((seat) => seat.row)) : 0;
   const previewColumns = Math.max(isCar ? 3 : 1, ...seats.map((seat) => seat.column + 1));
-  const previewRows = Math.max(1, ...seats.map((seat) => seat.row + 1));
+  const previewRows = Math.max(1, ...seats.map((seat) => seat.row - minPreviewRow + 1));
+  const isMuvCar = isCar && (previewRows > 2 || passengerSeatsCount >= 6);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -86,26 +101,33 @@ export function VehicleLayoutEditor() {
     }
   }
 
-  function generate(capacity: number) {
-    const rearColumns = isCar ? 3 : columns;
-    setSeats([
-      { number: "D", row: 0, column: rearColumns - 1 },
-      ...Array.from({ length: capacity }, (_, index) => {
-        const number = `CS-${index + 1}`;
-        if (isCar && index === 0) return { number, row: 0, column: 0 };
-        const rearIndex = isCar ? index - 1 : index;
-        const row = 1 + Math.floor(rearIndex / rearColumns);
-        const column = isCar && capacity === 6 && index === 5 ? 2 : rearIndex % rearColumns;
-        return { number, row, column };
-      }),
-    ]);
+  function applyPreset(preset: VehicleLayoutPreset) {
+    setPresetId(preset.id);
+    setTemplateCapacity(preset.passengerCapacity);
+    setColumns(preset.columns);
+    setSeats(preset.seats.map((seat) => ({ ...seat })));
     setNotice("");
+    setError("");
+  }
+
+  function generate(capacity: number, nextType = vehicleType, nextColumns = columns) {
+    setSeats(buildCustomVehicleSeats(capacity, nextType, nextColumns));
+    setNotice("");
+    setError("");
   }
 
   async function save(asTemplate = !vehicle) {
     if (saving || !canWrite || (asTemplate && (templatesLoading || !templateName.trim()))) return;
     setNotice("");
     setError("");
+    if (seats.filter((seat) => seat.number === "D").length !== 1) {
+      setError("Layout must include exactly one locked Driver seat (D).");
+      return;
+    }
+    if (new Set(seats.map((seat) => seat.number)).size !== seats.length) {
+      setError("Each seat must have a unique seat number.");
+      return;
+    }
     if (new Set(seats.map((seat) => seat.row + ":" + seat.column)).size !== seats.length) {
       setError("Two seats share a position. Give each seat its own row and column.");
       return;
@@ -115,6 +137,7 @@ export function VehicleLayoutEditor() {
       if (asTemplate) {
         const { data } = await api<SavedLayout>("/operator/vehicle-layouts", { method: "POST", body: JSON.stringify({ name: templateName, vehicleType, seats }) });
         setTemplates((items) => [data, ...items]);
+        setSavedOpen(true);
         setTemplateName("");
         setNotice("Template saved. You can select it in Add Vehicle.");
         return;
@@ -140,7 +163,32 @@ export function VehicleLayoutEditor() {
           const id = event.target.value;
           setVehicleId(id);
           const selected = vehicles.find((item) => (item._id || item.id) === id);
-          setSeats(selected?.seatLayout ?? []);
+          if (selected) {
+            const targetType = selected.vehicleCategory === "Bus" || selected.vehicleCategory === "Mini Bus" ? selected.vehicleCategory : "Car";
+            const saved = selected.seatLayout ?? [];
+            if (saved.length > 0) {
+              setPresetId("custom");
+              setColumns(Math.max(targetType === "Car" ? 3 : 4, ...saved.map((seat) => seat.column + 1)));
+              setSeats(saved);
+            } else {
+              const matchingPreset = presetsForVehicleType(targetType).find(
+                (item) => item.passengerCapacity === selected.bookablePassengerCapacity,
+              );
+              if (matchingPreset) {
+                applyPreset(matchingPreset);
+              } else {
+                setPresetId("custom");
+                setSeats([]);
+              }
+            }
+          } else {
+            const firstPreset = presetsForVehicleType(templateType)[0];
+            if (firstPreset) applyPreset(firstPreset);
+            else {
+              setPresetId("custom");
+              generate(templateCapacity, templateType, columns);
+            }
+          }
           setNotice("");
           setError("");
         }}>
@@ -153,23 +201,106 @@ export function VehicleLayoutEditor() {
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {canWrite && <div className="vehicle-layout-controls">
-        <label>Template name<input value={templateName} maxLength={80} disabled={saving} onChange={(event) => setTemplateName(event.target.value)} /></label>
-        {!vehicle && <><label>Vehicle type<select value={templateType} disabled={saving} onChange={(event) => { setTemplateType(event.target.value); setSeats([]); }}>
+        <label>Template name<input value={templateName} maxLength={80} placeholder={activePreset ? `e.g. ${activePreset.label}` : "e.g. Custom Coach"} disabled={saving} onChange={(event) => setTemplateName(event.target.value)} /></label>
+        {!vehicle && <label>Vehicle type<select value={templateType} disabled={saving} onChange={(event) => {
+          const nextType = event.target.value;
+          setTemplateType(nextType);
+          const nextPresets = presetsForVehicleType(nextType);
+          if (nextPresets.length > 0) {
+            applyPreset(nextPresets[0]);
+          } else {
+            setPresetId("custom");
+            const defaultCols = nextType === "Bus" ? 4 : 3;
+            setColumns(defaultCols);
+            generate(templateCapacity, nextType, defaultCols);
+          }
+        }}>
           {["Car", "Mini Bus", "Bus"].map((type) => <option key={type}>{type}</option>)}
-        </select></label>
-        <label>Passenger capacity<input type="number" min={1} max={100} value={templateCapacity} disabled={saving} onChange={(event) => { setTemplateCapacity(Number(event.target.value)); setSeats([]); }} /></label></>}
+        </select></label>}
+        <label>Layout preset
+          <select
+            aria-label="Layout preset"
+            value={presetId}
+            disabled={saving}
+            onChange={(event) => {
+              const choice = event.target.value;
+              if (choice === "custom") {
+                setPresetId("custom");
+                if (!seats.length) {
+                  generate(vehicle?.bookablePassengerCapacity ?? templateCapacity);
+                }
+                return;
+              }
+              const chosen = availablePresets.find((item) => item.id === choice);
+              if (chosen) applyPreset(chosen);
+            }}
+          >
+            {availablePresets.map((item) => {
+              const mismatch = !!vehicle && item.passengerCapacity !== vehicle.bookablePassengerCapacity;
+              return (
+                <option key={item.id} value={item.id} disabled={mismatch}>
+                  {item.label}{mismatch ? ` (${item.passengerCapacity} pax needed)` : ""}
+                </option>
+              );
+            })}
+            <option value="custom">Custom layout</option>
+          </select>
+        </label>
+        {!vehicle && <label>Passenger capacity
+          <input
+            type="number"
+            min={1}
+            max={100}
+            value={presetId === "custom" ? templateCapacity : passengerSeatsCount}
+            disabled={saving}
+            onChange={(event) => {
+              const nextCap = Number(event.target.value);
+              setPresetId("custom");
+              setTemplateCapacity(nextCap);
+              if (Number.isInteger(nextCap) && nextCap >= 1 && nextCap <= 100) {
+                generate(nextCap, vehicleType, columns);
+              } else {
+                setSeats([]);
+              }
+            }}
+          />
+        </label>}
       </div>}
       {(vehicle || canWrite) && <>
-        {vehicle && <p>{vehicle.bookablePassengerCapacity} passenger seats and one locked driver seat.</p>}
+        <p className="vehicle-layout-summary-note">
+          {seats.length > 0
+            ? `${passengerSeatsCount} passenger ${passengerSeatsCount === 1 ? "seat" : "seats"} + 1 locked driver seat (D).`
+            : vehicle
+              ? `${vehicle.bookablePassengerCapacity} passenger seats and one locked driver seat.`
+              : "Choose a preset or generate a custom layout."}
+        </p>
         {canWrite && <div className="vehicle-layout-controls">
-          {!isCar && <label>Seats per row
-            <select value={columns} disabled={saving} onChange={(event) => setColumns(Number(event.target.value))}>
+          {(presetId === "custom" || !isCar) && <label>Seats per row
+            <select value={columns} disabled={saving} onChange={(event) => {
+              const nextCols = Number(event.target.value);
+              setPresetId("custom");
+              setColumns(nextCols);
+              generate(vehicle?.bookablePassengerCapacity ?? templateCapacity, vehicleType, nextCols);
+            }}>
               {[1, 2, 3, 4, 5, 6].map((count) => <option key={count}>{count}</option>)}
             </select>
           </label>}
-          <button className="btn secondary" disabled={saving || (!vehicle && (!Number.isInteger(templateCapacity) || templateCapacity < 1 || templateCapacity > 100))} onClick={() => generate(vehicle?.bookablePassengerCapacity ?? templateCapacity)}>Generate layout</button>
-          <button className="btn primary" disabled={saving || !seats.length || (!vehicle && (templatesLoading || !templateName.trim()))} onClick={() => void save()}>{vehicle ? "Save layout" : "Save template"}</button>
-          {vehicle && <button className="btn secondary" disabled={saving || templatesLoading || !seats.length || !templateName.trim()} onClick={() => void save(true)}>Save as template</button>}
+          <button
+            type="button"
+            className="btn secondary"
+            disabled={saving || (!vehicle && (!Number.isInteger(templateCapacity) || templateCapacity < 1 || templateCapacity > 100))}
+            onClick={() => {
+              if (activePreset) {
+                applyPreset(activePreset);
+              } else {
+                generate(vehicle?.bookablePassengerCapacity ?? templateCapacity);
+              }
+            }}
+          >
+            {activePreset ? "Reset preset" : "Generate layout"}
+          </button>
+          <button type="button" className="btn primary" disabled={saving || !seats.length || (!vehicle && (templatesLoading || !templateName.trim()))} onClick={() => void save()}>{vehicle ? "Save layout" : "Save template"}</button>
+          {vehicle && <button type="button" className="btn secondary" disabled={saving || templatesLoading || !seats.length || !templateName.trim()} onClick={() => void save(true)}>Save as template</button>}
         </div>}
       </>}
       </div>
@@ -177,16 +308,26 @@ export function VehicleLayoutEditor() {
         {vehicleType === "Mini Bus" ? <div className="mini-bus-designer-preview">
           <MiniBusCabin columns={previewColumns}>
             {seats.map((seat) => <span key={seat.number} className={`mini-bus-preview-seat${seat.number === "D" ? " driver-position" : ""}`}
-              style={{ gridRow: seat.row + 1, gridColumn: seat.column + 1 }}>
+              style={{ gridRow: seat.row - minPreviewRow + 1, gridColumn: seat.column + 1 }}>
               {seat.number === "D" ? "Driver" : seat.number.replace(/^CS-/, "")}
             </span>)}
           </MiniBusCabin>
-        </div> : <div className={isCar ? "vehicle-layout-preview-car" : undefined} role="group" aria-label="Seat layout preview">
-          {isCar && <CarBlueprint isMuv={previewRows > 2} />}
-          <div className="vehicle-layout-preview" style={{ gridTemplateColumns: `repeat(${previewColumns}, minmax(0, 1fr))`, gridTemplateRows: isCar ? `repeat(${previewRows}, minmax(32px, 1fr))` : undefined }}>
+        </div> : isCar ? <div className={`vehicle-layout-preview-car${isMuvCar ? " is-muv" : ""}`} role="group" aria-label="Seat layout preview">
+          <CarBlueprint isMuv={isMuvCar} />
+          <div className="vehicle-layout-preview" style={{ gridTemplateColumns: `repeat(${previewColumns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${previewRows}, minmax(26px, 1fr))` }}>
           {[...seats].sort((a, b) => a.row - b.row || a.column - b.column).map((seat) => (
             <span key={seat.number} className={seat.number === "D" ? "driver-position" : ""}
-              style={{ gridRow: seat.row + 1, gridColumn: seat.column + 1 }}>
+              style={{ gridRow: seat.row - minPreviewRow + 1, gridColumn: seat.column + 1 }}>
+              {seat.number === "D" ? "Driver" : seat.number.slice(3)}
+            </span>
+          ))}
+          </div>
+        </div> : <div className="bus-designer-preview" role="group" aria-label="Seat layout preview">
+          <div className="bus-cabin-windshield">Front of bus</div>
+          <div className="vehicle-layout-preview" style={{ gridTemplateColumns: `repeat(${previewColumns}, minmax(0, 1fr))` }}>
+          {[...seats].sort((a, b) => a.row - b.row || a.column - b.column).map((seat) => (
+            <span key={seat.number} className={seat.number === "D" ? "driver-position" : ""}
+              style={{ gridRow: seat.row - minPreviewRow + 1, gridColumn: seat.column + 1 }}>
               {seat.number === "D" ? "Driver" : seat.number.slice(3)}
             </span>
           ))}
@@ -194,24 +335,25 @@ export function VehicleLayoutEditor() {
         </div>}
         </section> : <section className="vehicle-layout-preview-pane vehicle-layout-preview-empty" aria-label="Layout preview panel">
           <strong>Layout preview</strong>
-          <span>{canWrite ? "Generate a layout or select a vehicle with saved seats." : "Select a vehicle with a saved seat layout."}</span>
+          <span>{canWrite ? "Select a preset, generate a custom layout, or choose a vehicle." : "Select a vehicle with a saved seat layout."}</span>
         </section>}
         {seats.length > 0 && <div className="vehicle-layout-seats">
           {seats.map((seat, index) => <div key={seat.number}>
-            <strong>{seat.number === "D" ? "Driver · locked" : seat.number.replace(/^CS-/, "Seat ")}</strong>
+            <strong>{seat.number === "D" ? "Driver · locked (non-bookable)" : seat.number.replace(/^CS-/, "Seat ")}</strong>
             {(["row", "column"] as const).map((field) => <label key={field}>{field === "row" ? "Row" : "Column"}
               <input type="number" min={1} max={field === "row" ? 101 : 6} value={seat[field] + 1}
                 disabled={!canWrite || saving} onChange={(event) => {
                   const position = event.target.valueAsNumber;
-                  if (Number.isInteger(position) && position >= 1 && position <= (field === "row" ? 101 : 6))
+                  if (Number.isInteger(position) && position >= 1 && position <= (field === "row" ? 101 : 6)) {
                     setSeats((items) => items.map((item, i) => i === index ? { ...item, [field]: position - 1 } : item));
+                  }
                 }} />
             </label>)}
           </div>)}
         </div>}
     </div>
   </Panel>
-  <details className="saved-layouts-panel">
+  <details className="saved-layouts-panel" open={savedOpen} onToggle={(event) => setSavedOpen((event.currentTarget as HTMLDetailsElement).open)}>
     <summary>Saved seat layouts ({templates.length})</summary>
     <div className="vehicle-layout-editor">
       {templateError && <p role="alert" className="error">{templateError}</p>}

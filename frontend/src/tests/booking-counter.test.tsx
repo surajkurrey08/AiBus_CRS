@@ -589,6 +589,31 @@ describe("Booking Counter", () => {
     expect(container.querySelector(".car-blueprint-container")).toBeTruthy();
     expect((screen.getByRole("button", { name: /^D,/ }) as HTMLButtonElement).disabled).toBe(true);
   });
+  it("renders 0-based saved SUV/MUV (6+1) preset car seats in all 4 rows with middle gap preserved", () => {
+    const { container } = render(
+      <SeatMap
+        vehicleType="Custom Car"
+        selected={[]}
+        onToggle={vi.fn()}
+        seats={[
+          { number: "D", row: 0, column: 2, deck: "lower", category: "seater", isDriver: true, isBookable: false, farePaise: 0, state: "blocked" },
+          { number: "CS-1", row: 0, column: 0, deck: "lower", category: "seater", farePaise: 60000, state: "available" },
+          { number: "CS-3", row: 1, column: 0, deck: "lower", category: "seater", farePaise: 60000, state: "available" },
+          { number: "CS-2", row: 1, column: 2, deck: "lower", category: "seater", farePaise: 60000, state: "available" },
+          { number: "CS-5", row: 2, column: 0, deck: "lower", category: "seater", farePaise: 60000, state: "available" },
+          { number: "CS-4", row: 2, column: 2, deck: "lower", category: "seater", farePaise: 60000, state: "available" },
+          { number: "CS-6", row: 3, column: 1, deck: "lower", category: "seater", farePaise: 60000, state: "available" },
+        ]}
+      />,
+    );
+    expect(container.querySelector(".car-blueprint-container.muv-chassis")).toBeTruthy();
+    expect((screen.getByRole("button", { name: /^D,/ }) as HTMLButtonElement).disabled).toBe(true);
+    for (let i = 1; i <= 6; i += 1) {
+      expect(screen.getByRole("button", { name: new RegExp(`^CS-${i},`) })).toBeTruthy();
+    }
+    expect(screen.getByRole("button", { name: /^CS-6,/ }).parentElement?.style.gridRow).toBe("4");
+    expect(screen.getByRole("button", { name: /^CS-6,/ }).parentElement?.style.gridColumn).toBe("2");
+  });
   it("shows a mini bus cabin at saved positions and locks the driver seat", async () => {
     const toggle = vi.fn();
     const user = userEvent.setup();
