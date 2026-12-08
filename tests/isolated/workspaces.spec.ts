@@ -1,3 +1,4 @@
+import { openAdminOperations } from "./navigation";
 import { test, expect, type Page } from "@playwright/test";
 async function login(page: Page, client: "operator" | "admin" | "audit") {
   await page.goto(
@@ -21,9 +22,7 @@ test("admin login, operational health and explicit finance denial", async ({
   await expect(
     page.getByRole("button", { name: "Finance", exact: true }),
   ).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Cars & Trips", exact: true })
-    .click();
+  await openAdminOperations(page, "Cars & Trips");
   await expect(
     page.getByRole("heading", { name: "Operations health", exact: true }),
   ).toBeVisible();
@@ -65,7 +64,8 @@ test("operator login, fleet and master navigation use real isolated records", as
   await expect(navigation).toBeVisible();
   const hub = masterPage.getByRole("region", { name: "Master modules" });
   await hub.getByRole("button", { name: "Vehicle Master", exact: true }).click();
-  await expect(masterPage.getByText("MH12CR4321",{exact:true})).toBeVisible();
+  await expect(masterPage.locator(".fleet-table").getByRole("row").filter({ hasText: "MH12CR4321" })).toHaveCount(1);
+  await expect(masterPage.locator(".fleet-table").getByText("MH12CR4321", { exact: true })).toBeVisible();
   await expect(masterPage.getByText("Browser Car",{exact:false}).first()).toBeVisible();
   await masterPage.getByRole("button", { name: "All masters" }).click();
   await hub.getByRole("button", { name: "Route Master", exact: true }).click();

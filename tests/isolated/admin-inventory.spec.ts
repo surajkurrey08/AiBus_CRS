@@ -1,3 +1,4 @@
+import { openAdminOperations } from "./navigation";
 import { test, expect } from "@playwright/test";
 
 test("admin grants named sandbox inventory with reviewed password recovery", async ({
@@ -9,7 +10,7 @@ test("admin grants named sandbox inventory with reviewed password recovery", asy
     .getByLabel("Password", { exact: true })
     .fill("Browser-Fixture-Password-123!");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.getByRole("button", { name: "API Partners", exact: true }).click();
+  await openAdminOperations(page, "API Partners");
   await page
     .getByRole("button", { name: "View details", exact: true })
     .first()

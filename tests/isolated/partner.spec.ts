@@ -1,3 +1,4 @@
+import { openAdminOperations } from "./navigation";
 import { test, expect, type Page } from "@playwright/test";
 const password = "Browser-Fixture-Password-123!";
 test("partner registration submits from its own origin with responsive grouped fields", async ({
@@ -154,7 +155,7 @@ test("admin reviews the existing partner organization workspace", async ({
   await page.getByLabel("Email", { exact: true }).fill("admin@browser.test");
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.getByRole("button", { name: "API Partners", exact: true }).click();
+  await openAdminOperations(page, "API Partners");
   await expect(
     page.getByText("Browser API Company", { exact: true }),
   ).toBeVisible();
@@ -190,7 +191,7 @@ test("admin partner approval recovers from a wrong password and keeps its footer
   await page.getByLabel("Email", { exact: true }).fill("admin@browser.test");
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.getByRole("button", { name: "API Partners", exact: true }).click();
+  await openAdminOperations(page, "API Partners");
   await page
     .getByRole("row")
     .filter({ hasText: "Browser Application Company" })
@@ -300,6 +301,7 @@ test("developer reference exposes parameters and playground templates at desktop
     path: ".cache/partner-api-docs-mobile.png",
     fullPage: true,
   });
+  await page.getByRole("button", { name: "Open menu", exact: true }).click();
   await page
     .getByRole("button", { name: "API Playground", exact: true })
     .click();
