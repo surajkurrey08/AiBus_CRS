@@ -1,8 +1,15 @@
+import { RouteCityPoints, type RoutePoint } from "./RouteCityPoints";
 import { useState, useId } from "react";
 import { ArrowRight, MapPin, Plus, Trash2 } from "lucide-react";
+import {
+  calculateSegments,
+  segmentInputs,
+  type ViaSegment,
+} from "./route-segments";
 import { api } from "../../../api/client";
-import { Overlay } from "../../../components/ui/Overlay";
+import { PageView as Overlay } from "../../../components/ui/PageView";
 import "../../car-master/car-master.css";
+import "../route-editor.css";
 
 export function RouteForm({
   record,
@@ -22,8 +29,6 @@ export function RouteForm({
 
   const [source, setSource] = useState(record?.source || "");
   const [destination, setDestination] = useState(record?.destination || "");
-  const [departure, setDeparture] = useState(record?.departure || "06:00");
-  const [arrival, setArrival] = useState(record?.arrival || "11:00");
   const [durationMinutes, setDurationMinutes] = useState<number>(
     record?.durationMinutes || 300,
   );
@@ -32,72 +37,36 @@ export function RouteForm({
   );
   const [viaLabel, setViaLabel] = useState<string>(record?.viaLabel || "");
   const [viaQuickText, setViaQuickText] = useState<string>("");
-  const [viaStops, setViaStops] = useState<
-    { city: string; distanceKm: string; durationMinutes: string }[]
-  >(() =>
-    Array.isArray(record?.viaStops)
-      ? record.viaStops.map((s: any) => ({
-          city: s.city || "",
-          distanceKm: s.distanceKm !== undefined ? String(s.distanceKm) : "",
-          durationMinutes: s.durationMinutes !== undefined ? String(s.durationMinutes) : "",
-        }))
-      : [],
+  const [viaStops, setViaStops] = useState<ViaSegment[]>(() =>
+    segmentInputs(record?.viaStops || []),
   );
+  const segments = calculateSegments(viaStops, distanceKm, durationMinutes);
+  const exceedsTotal = segments.exceedsTotals;
   const [status, setStatus] = useState<string>(record?.status || "Active");
 
   // Boarding & Dropping stops
-  const [boarding, setBoarding] = useState<
-    { name: string; time?: string; address?: string }[]
-  >(() => {
+  const [boarding, setBoarding] = useState<RoutePoint[]>(() => {
     if (record?.boarding?.length) return record.boarding;
-    return [{ name: record?.source ? `${record.source} Main Stand` : "Origin Point", time: record?.departure || "06:00" }];
+    return [
+      {
+        name: record?.source ? `${record.source} Main Stand` : "Origin Point",
+      },
+    ];
   });
 
-  const [dropping, setDropping] = useState<
-    { name: string; time?: string; address?: string }[]
-  >(() => {
+  const [dropping, setDropping] = useState<RoutePoint[]>(() => {
     if (record?.dropping?.length) return record.dropping;
-    return [{ name: record?.destination ? `${record.destination} Bus Stand` : "Destination Point", time: record?.arrival || "11:00" }];
+    return [
+      {
+        name: record?.destination
+          ? `${record.destination} Bus Stand`
+          : "Destination Point",
+      },
+    ];
   });
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  function calculateDuration(dep: string, arr: string) {
-    if (!dep || !arr) return;
-    const [dH, dM] = dep.split(":").map(Number);
-    const [aH, aM] = arr.split(":").map(Number);
-    if (!isNaN(dH) && !isNaN(dM) && !isNaN(aH) && !isNaN(aM)) {
-      let diff = aH * 60 + aM - (dH * 60 + dM);
-      if (diff <= 0) diff += 24 * 60;
-      setDurationMinutes(diff);
-    }
-  }
-
-  function handleDepartureChange(val: string) {
-    setDeparture(val);
-    calculateDuration(val, arrival);
-    // Sync first boarding stop time if it matched previous departure
-    if (boarding.length > 0 && (!boarding[0].time || boarding[0].time === departure)) {
-      setBoarding((prev) => [
-        { ...prev[0], time: val },
-        ...prev.slice(1),
-      ]);
-    }
-  }
-
-  function handleArrivalChange(val: string) {
-    setArrival(val);
-    calculateDuration(departure, val);
-    // Sync last dropping stop time if it matched previous arrival
-    if (dropping.length > 0) {
-      const lastIdx = dropping.length - 1;
-      setDropping((prev) => [
-        ...prev.slice(0, lastIdx),
-        { ...prev[lastIdx], time: val },
-      ]);
-    }
-  }
 
   function handleSourceChange(newSource: string) {
     setSource(newSource);
@@ -107,7 +76,7 @@ export function RouteForm({
         boarding[0].name === "Origin Point" ||
         cities.some((c) => boarding[0].name.startsWith(c.name)))
     ) {
-      setBoarding([{ name: `${newSource.trim()} Main Stand`, time: departure }]);
+      setBoarding([{ name: `${newSource.trim()} Main Stand` }]);
     }
   }
 
@@ -119,7 +88,7 @@ export function RouteForm({
         dropping[0].name === "Destination Point" ||
         cities.some((c) => dropping[0].name.startsWith(c.name)))
     ) {
-      setDropping([{ name: `${newDest.trim()} Bus Stand`, time: arrival }]);
+      setDropping([{ name: `${newDest.trim()} Bus Stand` }]);
     }
   }
 
@@ -136,7 +105,9 @@ export function RouteForm({
     (loc) =>
       loc.status === "Active" &&
       ["Pickup", "Both"].includes(loc.usage) &&
-      (sourceCity ? loc.cityId === sourceCity._id : loc.cityName?.toLowerCase() === source.trim().toLowerCase()) &&
+      (sourceCity
+        ? loc.cityId === sourceCity._id
+        : loc.cityName?.toLowerCase() === source.trim().toLowerCase()) &&
       !boarding.some((b) => b.name.toLowerCase() === loc.name.toLowerCase()),
   );
 
@@ -144,7 +115,9 @@ export function RouteForm({
     (loc) =>
       loc.status === "Active" &&
       ["Drop", "Both"].includes(loc.usage) &&
-      (destCity ? loc.cityId === destCity._id : loc.cityName?.toLowerCase() === destination.trim().toLowerCase()) &&
+      (destCity
+        ? loc.cityId === destCity._id
+        : loc.cityName?.toLowerCase() === destination.trim().toLowerCase()) &&
       !dropping.some((d) => d.name.toLowerCase() === loc.name.toLowerCase()),
   );
 
@@ -168,8 +141,38 @@ export function RouteForm({
             setError("Origin and Destination cities are required");
             return;
           }
-          if (source.trim().toLowerCase() === destination.trim().toLowerCase()) {
+          if (
+            source.trim().toLowerCase() === destination.trim().toLowerCase()
+          ) {
             setError("Origin and Destination cities must be different");
+            return;
+          }
+          const named = viaStops
+            .map((stop) => stop.city.trim().toLowerCase())
+            .filter(Boolean);
+          if (
+            new Set([
+              source.trim().toLowerCase(),
+              destination.trim().toLowerCase(),
+              ...named,
+            ]).size !==
+            named.length + 2
+          ) {
+            setError(
+              "Via cities must be unique and different from origin and destination.",
+            );
+            return;
+          }
+          if (segments.missingValues || segments.invalidOrder) {
+            setError(
+              "Enter KM and elapsed minutes from origin for every via city, in increasing route order.",
+            );
+            return;
+          }
+          if (exceedsTotal) {
+            setError(
+              "Segment distance or time exceeds the route total. Correct the segments or update the total.",
+            );
             return;
           }
           setBusy(true);
@@ -180,7 +183,7 @@ export function RouteForm({
               .filter((b) => b.name.trim())
               .map((b) => ({
                 name: b.name.trim(),
-                ...(b.time ? { time: b.time } : {}),
+                ...(b.locationId ? { locationId: b.locationId } : {}),
                 ...(b.address ? { address: b.address.trim() } : {}),
               }));
 
@@ -188,42 +191,45 @@ export function RouteForm({
               .filter((d) => d.name.trim())
               .map((d) => ({
                 name: d.name.trim(),
-                ...(d.time ? { time: d.time } : {}),
+                ...(d.locationId ? { locationId: d.locationId } : {}),
                 ...(d.address ? { address: d.address.trim() } : {}),
               }));
 
             const payload: Record<string, any> = {
               source: source.trim(),
+              ...(sourceCity
+                ? { sourceCityId: sourceCity._id || sourceCity.id }
+                : {}),
+              ...(destCity
+                ? { destinationCityId: destCity._id || destCity.id }
+                : {}),
               destination: destination.trim(),
-              departure,
-              arrival,
               durationMinutes: Number(durationMinutes) || 60,
               boarding: cleanBoarding.length
                 ? cleanBoarding
-                : [{ name: `${source.trim()} Main Stand`, time: departure }],
+                : [{ name: `${source.trim()} Main Stand` }],
               dropping: cleanDropping.length
                 ? cleanDropping
-                : [{ name: `${destination.trim()} Bus Stand`, time: arrival }],
+                : [{ name: `${destination.trim()} Bus Stand` }],
               status,
             };
 
-            if (distanceKm && !isNaN(Number(distanceKm)) && Number(distanceKm) > 0) {
+            if (
+              distanceKm &&
+              !isNaN(Number(distanceKm)) &&
+              Number(distanceKm) > 0
+            ) {
               payload.distanceKm = Number(distanceKm);
             }
             if (viaLabel.trim()) {
               payload.viaLabel = viaLabel.trim();
             }
-            const cleanViaStops = viaStops
-              .filter(
-                (v) =>
-                  v.city.trim() &&
-                  v.city.trim().toLowerCase() !== source.trim().toLowerCase() &&
-                  v.city.trim().toLowerCase() !== destination.trim().toLowerCase(),
-              )
+            const cleanViaStops = segments.rows
+              .filter((v) => v.city.trim())
               .map((v) => ({
                 city: v.city.trim(),
-                distanceKm: Math.max(0, Number(v.distanceKm) || 0),
-                durationMinutes: Math.max(0, Math.round(Number(v.durationMinutes) || 0)),
+                distanceKm: Math.round(v.cumulativeKm * 100) / 100,
+                durationMinutes: v.cumulativeMinutes,
               }));
             if (cleanViaStops.length) {
               payload.viaStops = cleanViaStops;
@@ -232,7 +238,9 @@ export function RouteForm({
             }
 
             await api(
-              record ? `/operator/routes/${record._id || record.id}` : "/operator/routes",
+              record
+                ? `/operator/routes/${record._id || record.id}`
+                : "/operator/routes",
               {
                 method: record ? "PATCH" : "POST",
                 body: JSON.stringify(payload),
@@ -258,13 +266,15 @@ export function RouteForm({
             )}
           </div>
           <span className="route-editor-banner-meta">
-            {departure} → {arrival} ({hours > 0 ? `${hours}h ` : ""}{mins}m)
+            {hours > 0 ? `${hours}h ` : ""}
+            {mins}m
             {distanceKm && Number(distanceKm) > 0 ? ` · ${distanceKm} km` : ""}
           </span>
         </div>
 
         <div className="car-editor-body route-editor-body">
-          {/* City Pair & Core Timing Grid */}
+          <section className="route-basics-section">
+            <div className="route-section-heading"><h3>Route details</h3></div>
           <div className="route-editor-grid">
             <label>
               From / Origin city *
@@ -307,28 +317,6 @@ export function RouteForm({
             </label>
 
             <label>
-              Scheduled Departure Time *
-              <input
-                aria-label="Departure time"
-                required
-                type="time"
-                value={departure}
-                onChange={(e) => handleDepartureChange(e.target.value)}
-              />
-            </label>
-
-            <label>
-              Scheduled Arrival Time *
-              <input
-                aria-label="Arrival time"
-                required
-                type="time"
-                value={arrival}
-                onChange={(e) => handleArrivalChange(e.target.value)}
-              />
-            </label>
-
-            <label>
               Total Duration (mins) *
               <input
                 aria-label="Duration in minutes"
@@ -337,7 +325,9 @@ export function RouteForm({
                 min={1}
                 max={4320}
                 value={durationMinutes}
-                onChange={(e) => setDurationMinutes(Number(e.target.value) || 0)}
+                onChange={(e) =>
+                  setDurationMinutes(Number(e.target.value) || 0)
+                }
               />
             </label>
 
@@ -378,23 +368,39 @@ export function RouteForm({
             </label>
           </div>
 
+          </section>
+
           {/* Via Cities / Intermediate Stops Section */}
           <div className="route-editor-card">
             <div className="route-editor-card-head">
               <strong>
                 <MapPin size={15} color="#0f766e" />
-                Via Cities / Intermediate Stops (Distance &amp; Time from {source.trim() || "Origin"})
+                Via Cities / Intermediate Stops (Distance &amp; Time from{" "}
+                {source.trim() || "Origin"})
               </strong>
               <button
                 type="button"
                 className="text-btn"
                 onClick={() =>
-                  setViaStops([...viaStops, { city: "", distanceKm: "", durationMinutes: "" }])
+                  setViaStops([
+                    ...viaStops,
+                    {
+                      city: "",
+                      distanceKm: undefined,
+                      durationMinutes: undefined,
+                    },
+                  ])
                 }
               >
                 <Plus size={13} /> Add via city
               </button>
             </div>
+            <p className="route-via-path-preview">
+              Enter distance and total elapsed minutes from{" "}
+              {source.trim() || "Origin"} to each city. We calculate the
+              distance/time between stops and the remaining journey
+              automatically.
+            </p>
             <div className="route-via-quick-bar">
               <input
                 type="text"
@@ -413,39 +419,52 @@ export function RouteForm({
                     .map((s) => s.trim())
                     .filter(Boolean);
                   if (!names.length) return;
-                  const totalDist = Number(distanceKm) || 0;
-                  const totalDur = Number(durationMinutes) || 0;
-                  const generated = names.map((city, idx) => {
-                    const ratio = (idx + 1) / (names.length + 1);
-                    return {
+                  const usedNames = new Set(
+                    [
+                      source.trim(),
+                      destination.trim(),
+                      ...viaStops.map((v) => v.city.trim()),
+                    ].map((v) => v.toLowerCase()),
+                  );
+                  const generated = names
+                    .filter((city) => {
+                      const key = city.toLowerCase();
+                      if (usedNames.has(key)) return false;
+                      usedNames.add(key);
+                      return true;
+                    })
+                    .map((city) => ({
                       city,
-                      distanceKm: totalDist > 0 ? String(Math.round(totalDist * ratio)) : "",
-                      durationMinutes: totalDur > 0 ? String(Math.round(totalDur * ratio)) : "",
-                    };
-                  });
-                  setViaStops([...viaStops.filter((v) => v.city.trim()), ...generated]);
+                      distanceKm: undefined,
+                      durationMinutes: undefined,
+                    }));
+                  setViaStops([
+                    ...viaStops.filter((v) => v.city.trim()),
+                    ...generated,
+                  ]);
                   setViaQuickText("");
                 }}
               >
                 Add stops
               </button>
             </div>
-            {viaStops.length > 0 && (
+            {
               <div className="route-via-list">
                 <div className="route-via-row route-via-cols-head">
                   <span>#</span>
                   <span>City Name</span>
-                  <span>Distance (km)</span>
-                  <span>Time (mins)</span>
+                  <span>KM from {source.trim() || "Origin"}</span>
+                  <span>Mins from {source.trim() || "Origin"}</span>
                   <span />
                 </div>
-                {viaStops.map((vStop, idx) => (
+                {segments.rows.map((vStop, idx) => (
                   <div key={idx} className="route-via-row">
                     <span className="route-via-index">{idx + 1}</span>
                     <input
                       type="text"
                       list={sourceDatalistId}
-                      placeholder={`City ${idx + 1} (e.g. Rajgurunagar)`}
+                      aria-label={`Via city ${idx + 1}`}
+                      placeholder={`From ${source.trim() || "Origin"} to city ${idx + 1}`}
                       value={vStop.city}
                       onChange={(e) => {
                         const updated = [...viaStops];
@@ -459,7 +478,10 @@ export function RouteForm({
                       max={5000}
                       placeholder="Km"
                       title="Distance from origin (km)"
-                      value={vStop.distanceKm}
+                      aria-label={`Via city ${idx + 1} distance from origin in km`}
+                      step="0.01"
+                      required={Boolean(vStop.city.trim())}
+                      value={vStop.distanceKm ?? ""}
                       onChange={(e) => {
                         const updated = [...viaStops];
                         updated[idx].distanceKm = e.target.value;
@@ -471,8 +493,10 @@ export function RouteForm({
                       min={0}
                       max={4320}
                       placeholder="Mins"
-                      title="Approximate travel minutes from origin"
-                      value={vStop.durationMinutes}
+                      title="Elapsed travel minutes from origin"
+                      aria-label={`Via city ${idx + 1} elapsed minutes from origin`}
+                      required={Boolean(vStop.city.trim())}
+                      value={vStop.durationMinutes ?? ""}
                       onChange={(e) => {
                         const updated = [...viaStops];
                         updated[idx].durationMinutes = e.target.value;
@@ -483,14 +507,109 @@ export function RouteForm({
                       type="button"
                       className="text-btn"
                       title="Remove via city"
-                      onClick={() => setViaStops(viaStops.filter((_, i) => i !== idx))}
+                      onClick={() =>
+                        setViaStops(viaStops.filter((_, i) => i !== idx))
+                      }
                     >
                       <Trash2 size={15} color="#ef4444" />
                     </button>
                   </div>
                 ))}
+                <div
+                  className="route-destination-row"
+                  role={
+                    exceedsTotal || segments.invalidOrder ? "alert" : "status"
+                  }
+                >
+                  <strong>
+                    Final destination - totals from {source.trim() || "Origin"}
+                  </strong>
+                  <div className="route-via-row">
+                    <span className="route-via-index">
+                      {viaStops.length + 1}
+                    </span>
+                    <label>
+                      Destination (auto)
+                      <input
+                        aria-label="Final destination city"
+                        readOnly
+                        value={destination.trim()}
+                        placeholder="Select destination above"
+                      />
+                    </label>
+                    <label>
+                      KM from {source.trim() || "Origin"}
+                      <input
+                        aria-label="Final destination distance from origin in km"
+                        readOnly
+                        value={distanceKm}
+                        placeholder="Enter total KM"
+                      />
+                    </label>
+                    <label>
+                      Mins from {source.trim() || "Origin"}
+                      <input
+                        aria-label="Final destination elapsed minutes from origin"
+                        readOnly
+                        value={durationMinutes || ""}
+                        placeholder="Enter total minutes"
+                      />
+                    </label>
+                    <span />
+                  </div>
+                  {!segments.missingValues && (
+                    <p aria-label="Remaining journey">
+                      Remaining:{" "}
+                      {viaStops.filter((v) => v.city.trim()).slice(-1)[0]
+                        ?.city ||
+                        source.trim() ||
+                        "Origin"}{" "}
+                      &rarr; {destination.trim() || "Destination"}:{" "}
+                      {segments.remainingKm == null
+                        ? "Enter total KM"
+                        : segments.remainingKm + " km"}{" "}
+                      &middot; {segments.remainingMinutes} mins
+                    </p>
+                  )}
+                  {segments.missingValues && (
+                    <small>
+                      Complete the via city KM and minutes to calculate the last
+                      leg.
+                    </small>
+                  )}
+                  {exceedsTotal && (
+                    <p>
+                      Distance or time exceeds the route total. Correct the via
+                      values or update the total.
+                    </p>
+                  )}
+                </div>
+                <div aria-label="Calculated travel legs">
+                  {segments.rows
+                    .filter((row) => row.city.trim())
+                    .map((row, index, named) => (
+                      <p key={index} className="route-via-path-preview">
+                        {index
+                          ? named[index - 1].city
+                          : source.trim() || "Origin"}{" "}
+                        &rarr; {row.city}:{" "}
+                        {row.legKm == null ? "Enter KM" : row.legKm + " km"}{" "}
+                        &middot;{" "}
+                        {row.legMinutes == null
+                          ? "Enter minutes"
+                          : row.legMinutes + " mins"}
+                      </p>
+                    ))}
+                  {segments.invalidOrder && (
+                    <p role="alert">
+                      KM and minutes from origin must increase along the route.
+                      Check the city order and entered values.
+                    </p>
+                  )}
+                </div>
                 <p className="route-via-path-preview">
-                  Path: {[
+                  Path:{" "}
+                  {[
                     source.trim() || "Origin",
                     ...viaStops
                       .map((v) => v.city.trim())
@@ -504,9 +623,20 @@ export function RouteForm({
                   ].join(" → ")}
                 </p>
               </div>
-            )}
+            }
           </div>
 
+          <RouteCityPoints
+            names={[source, ...viaStops.map((v) => v.city), destination]}
+            cities={cities}
+            locations={locations}
+            boarding={boarding}
+            dropping={dropping}
+            onChange={(side, points) => {
+              if (side === "boarding") setBoarding(points);
+              else setDropping(points);
+            }}
+          />
           <div className="route-stops-split">
             {/* Boarding (Pickup) Points Section */}
             <div className="route-editor-card">
@@ -518,9 +648,7 @@ export function RouteForm({
                 <button
                   type="button"
                   className="text-btn"
-                  onClick={() =>
-                    setBoarding([...boarding, { name: "", time: departure }])
-                  }
+                  onClick={() => setBoarding([...boarding, { name: "" }])}
                 >
                   <Plus size={13} /> Add stop
                 </button>
@@ -535,7 +663,14 @@ export function RouteForm({
                       type="button"
                       className="btn"
                       onClick={() =>
-                        setBoarding([...boarding, { name: loc.name, time: departure, address: loc.address }])
+                        setBoarding([
+                          ...boarding,
+                          {
+                            name: loc.name,
+                            locationId: String(loc._id || loc.id),
+                            address: loc.address,
+                          },
+                        ])
                       }
                     >
                       + {loc.name}
@@ -546,24 +681,19 @@ export function RouteForm({
 
               <div className="route-stop-rows">
                 {boarding.map((stop, idx) => (
-                  <div key={idx} className="route-stop-row">
+                  <div
+                    key={idx}
+                    className="route-stop-row route-stop-location-only"
+                  >
                     <input
                       type="text"
                       required
                       placeholder={`Stop (e.g. ${source.trim() || "Pune"} Stand)`}
                       value={stop.name}
+                      readOnly={Boolean(stop.locationId)}
                       onChange={(e) => {
                         const updated = [...boarding];
                         updated[idx].name = e.target.value;
-                        setBoarding(updated);
-                      }}
-                    />
-                    <input
-                      type="time"
-                      value={stop.time || departure}
-                      onChange={(e) => {
-                        const updated = [...boarding];
-                        updated[idx].time = e.target.value;
                         setBoarding(updated);
                       }}
                     />
@@ -572,7 +702,9 @@ export function RouteForm({
                         type="button"
                         className="text-btn"
                         title="Remove stop"
-                        onClick={() => setBoarding(boarding.filter((_, i) => i !== idx))}
+                        onClick={() =>
+                          setBoarding(boarding.filter((_, i) => i !== idx))
+                        }
                       >
                         <Trash2 size={15} color="#ef4444" />
                       </button>
@@ -592,9 +724,7 @@ export function RouteForm({
                 <button
                   type="button"
                   className="text-btn"
-                  onClick={() =>
-                    setDropping([...dropping, { name: "", time: arrival }])
-                  }
+                  onClick={() => setDropping([...dropping, { name: "" }])}
                 >
                   <Plus size={13} /> Add stop
                 </button>
@@ -609,7 +739,14 @@ export function RouteForm({
                       type="button"
                       className="btn"
                       onClick={() =>
-                        setDropping([...dropping, { name: loc.name, time: arrival, address: loc.address }])
+                        setDropping([
+                          ...dropping,
+                          {
+                            name: loc.name,
+                            locationId: String(loc._id || loc.id),
+                            address: loc.address,
+                          },
+                        ])
                       }
                     >
                       + {loc.name}
@@ -620,24 +757,19 @@ export function RouteForm({
 
               <div className="route-stop-rows">
                 {dropping.map((stop, idx) => (
-                  <div key={idx} className="route-stop-row">
+                  <div
+                    key={idx}
+                    className="route-stop-row route-stop-location-only"
+                  >
                     <input
                       type="text"
                       required
                       placeholder={`Stop (e.g. ${destination.trim() || "Nashik"} CBS)`}
                       value={stop.name}
+                      readOnly={Boolean(stop.locationId)}
                       onChange={(e) => {
                         const updated = [...dropping];
                         updated[idx].name = e.target.value;
-                        setDropping(updated);
-                      }}
-                    />
-                    <input
-                      type="time"
-                      value={stop.time || arrival}
-                      onChange={(e) => {
-                        const updated = [...dropping];
-                        updated[idx].time = e.target.value;
                         setDropping(updated);
                       }}
                     />
@@ -646,7 +778,9 @@ export function RouteForm({
                         type="button"
                         className="text-btn"
                         title="Remove stop"
-                        onClick={() => setDropping(dropping.filter((_, i) => i !== idx))}
+                        onClick={() =>
+                          setDropping(dropping.filter((_, i) => i !== idx))
+                        }
                       >
                         <Trash2 size={15} color="#ef4444" />
                       </button>

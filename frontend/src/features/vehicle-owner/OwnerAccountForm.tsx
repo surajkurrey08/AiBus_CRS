@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { api } from "../../api/client";
 import { Overlay } from "../../components";
+import { PasswordField } from "../../components/forms/PasswordField";
 
 export type Owner = {
   id: string;
@@ -38,19 +39,8 @@ export function OwnerAccountForm({
           if (busy) return;
           const fields = new FormData(event.currentTarget);
           const password = String(fields.get("password") ?? "");
-          const missing = [
-            ...(!/[A-Z]/.test(password) ? ["1 uppercase letter"] : []),
-            ...((password.match(/[a-z]/g)?.length ?? 0) < 4
-              ? ["4 lowercase letters"]
-              : []),
-            ...(!/[\x21-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E]/.test(password)
-              ? ["1 special character"]
-              : []),
-          ];
-          if (missing.length) {
-            setPasswordError(
-              `Password must include at least ${missing.join(", ")}.`,
-            );
+          if (password.length < 4) {
+            setPasswordError("Use at least 4 characters.");
             event.currentTarget
               .querySelector<HTMLInputElement>('input[name="password"]')
               ?.focus();
@@ -103,12 +93,11 @@ export function OwnerAccountForm({
           </label>
           <label>
             Initial password
-            <input
+            <PasswordField
               name="password"
-              type="password"
               autoComplete="new-password"
               required
-              minLength={8}
+              minLength={4}
               maxLength={128}
               aria-invalid={Boolean(passwordError)}
               aria-describedby={passwordHelpId}
@@ -117,8 +106,7 @@ export function OwnerAccountForm({
             />
           </label>
           <p className="car-editor-intro" id={passwordHelpId}>
-            Use at least 8 characters, 1 uppercase letter, 4 lowercase letters
-            and 1 special character. Share the initial password privately with
+            Use at least 4 characters. Numbers, letters, or a mix are allowed. Share the initial password privately with
             the owner.
           </p>
           {passwordError && (

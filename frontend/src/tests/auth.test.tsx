@@ -110,26 +110,13 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 describe("live API workspace", () => {
-  it("lets an operator admin create an owner login without opening Vehicles", async () => {
+  it("lets operator admins review owner requests while account creation remains in Admin", async () => {
     const user = userEvent.setup();
     const defaultFetch = vi.mocked(fetch).getMockImplementation()!;
-    const owner = { id: "owner-1", name: "Owner A", loginEmail: "owner@example.test" };
-    let owners: typeof owner[] = [];
     vi.mocked(fetch).mockImplementation(async (path, options) => {
-      if (String(path).includes("/auth/login")) return reply({
-        accessToken: "test-memory-token",
-        user: { ...identity, role: "operator_admin", permissions: ["read", "fleet:write"] },
-      });
-      if (String(path).includes("/operator/vehicle-owners")) {
-        if (options?.method === "POST") {
-          expect(JSON.parse(String(options.body))).toEqual({
-            name: owner.name, email: owner.loginEmail, password: "SecureOwner123!",
-          });
-          owners = [owner];
-          return reply(owner);
-        }
-        return reply(owners);
-      }
+      if (String(path).includes("/auth/login")) return reply({ accessToken: "test-memory-token", user: { ...identity, role: "operator_admin", permissions: ["read", "fleet:write"] } });
+      if (String(path).endsWith("/operator/vehicle-owners")) return reply([{ id: "owner-1", name: "Fleet Owner", loginEmail: "owner@example.test" }]);
+      if (String(path).endsWith("/operator/vehicle-owners/owner-1/vehicles")) return reply([{ id: "car-1", registration: "CG04AB1234", name: "Tata Bus", category: "Bus", capacity: 40, status: "Active", approvalStatus: "Pending" }]);
       return defaultFetch(path, options!);
     });
     render(<App />);
@@ -137,22 +124,20 @@ describe("live API workspace", () => {
     await user.type(screen.getByLabelText("Password"), "private-test-password");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     openWorkspaceLink(await screen.findByRole("link", { name: "Owners" }), "#owners");
+    await user.click(await screen.findByRole("button", { name: "View details" }));
+    expect(await screen.findByText("CG04AB1234")).toBeTruthy();
+    expect(screen.getByText("Active")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "API & Connections" }));
+    expect(await screen.findByRole("heading", { name: "Owner connection requests" })).toBeTruthy();
+    await user.click(screen.getByText("Have an existing owner connection link?"));
+    expect(screen.getByText(/Owner accounts are created by the platform administrator/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Create owner" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Preview Connection" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Owner List" }));
     expect(await screen.findByRole("link", { name: "Owner sign-in" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Create owner" }));
-    await user.type(screen.getByLabelText("Owner name"), owner.name);
-    await user.type(screen.getByLabelText("Owner login email"), owner.loginEmail);
-    const password = screen.getByLabelText("Initial password");
-    await user.type(password, "Abc1234!");
-    await user.click(screen.getByRole("button", { name: "Create owner login" }));
-    expect(await screen.findByText("Password must include at least 4 lowercase letters.")).toBeTruthy();
-    expect(vi.mocked(fetch).mock.calls.some(([path, options]) =>
-      String(path).includes("/operator/vehicle-owners") && options?.method === "POST",
-    )).toBe(false);
-    await user.clear(password);
-    await user.type(password, "SecureOwner123!");
-    await user.click(screen.getByRole("button", { name: "Create owner login" }));
-    expect(await screen.findByRole("cell", { name: owner.loginEmail })).toBeTruthy();
-    expect(screen.queryByLabelText("Initial password")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "API & Connections" }));
+    expect(await screen.findByRole("heading", { name: "Owner API Plugin" })).toBeTruthy();
   });
 
   it.each(["agent", "booking_staff"])(

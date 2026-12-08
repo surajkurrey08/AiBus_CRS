@@ -1,4 +1,5 @@
 import * as M from "../models/index.js";
+import { partnerVehiclePhotos } from "./vehicle-image-storage.js";
 import { fail } from "../utils/core.js";
 import type { PartnerIdentity } from "./public-auth.service.js";
 import { grantFilter, resourceId } from "./public-inventory.service.js";
@@ -29,7 +30,7 @@ export async function readPublishedCarInventory(operatorId: string, tripId: stri
 
   const [car, route, operator] = await Promise.all([
     M.Car.findOne({ _id: trip.carId, operatorId, status: "Active" })
-      .select("make model modelName vehicleCategory").lean(),
+      .select("make model modelName vehicleCategory images").lean(),
     M.Route.findOne({ _id: trip.routeId, operatorId, status: "Active" })
       .select("source destination boarding dropping").lean(),
     M.Operator.exists({ _id: operatorId, status: "approved", salesBlocked: { $ne: true } }),
@@ -64,7 +65,7 @@ export async function readPublishedCarInventory(operatorId: string, tripId: stri
     bookableCapacity: trip.bookableCapacity,
     totalPhysicalSeats: trip.totalPhysicalSeats,
     availableSeatsCount: seats.filter((seat) => seat.state === "available").length,
-    car: { make: car.make, modelName: car.modelName ?? car.model },
+    car: { make: car.make, modelName: car.modelName ?? car.model, photos: partnerVehiclePhotos(car) },
     route: {
       source: route.source,
       destination: route.destination,

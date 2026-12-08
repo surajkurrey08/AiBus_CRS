@@ -1,0 +1,25 @@
+/* Compact operational headers across the refreshed operator pages. */
+.app.ui-workspace main[data-compact-header="true"] { padding-top: 16px; }
+.app.ui-workspace main[data-compact-header="true"] > .page-heading { min-height: 40px; margin: 0 0 16px; gap: 12px; align-items: center; }
+.app.ui-workspace main[data-compact-header="true"] > .page-heading h1 { margin: 0; font-size: 23px; line-height: 1.25; letter-spacing: -.5px; }
+.app.ui-workspace main[data-compact-header="true"] > .page-heading p,
+.app.ui-workspace main[data-compact-header="true"] > .page-heading .eyebrow { display: none; }
+.app.ui-workspace main[data-compact-header="true"] > .page-heading .date-control { min-height: 38px; }
+@media (max-width: 600px) {
+  .app.ui-workspace main[data-compact-header="true"] { padding-top: 12px; }
+  .app.ui-workspace main[data-compact-header="true"] > .page-heading { margin-bottom: 12px; flex-wrap: wrap; gap: 10px; }
+  .app.ui-workspace main[data-compact-header="true"] > .page-heading h1 { font-size: 21px; }
+}
+/* The breadcrumb already identifies each refreshed screen. Start with its controls. */
+.app.ui-workspace main[data-compact-header="true"] > .page-heading > div:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.app.ui-workspace main[data-compact-header="true"] > .page-heading:has(> .heading-actions:empty) { display: none; }
+.app.ui-workspace main[data-compact-header="true"] > .page-heading { justify-content: flex-end; min-height: 0; margin-bottom: 12px; }
+.app.ui-workspace main[data-compact-header="true"] { padding-top: 12px; }

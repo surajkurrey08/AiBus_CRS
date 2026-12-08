@@ -1,7 +1,8 @@
-﻿import mongoose from "mongoose";
+import mongoose from "mongoose";
 import * as M from "../models/index.js";
 import { fail, type Principal } from "../utils/core.js";
 import { multiScheduleInput } from "../validators/trip-master.schemas.js";
+import { evaluateVehicleDocumentCompliance } from "../modules/owner-panel/services/vehicle-doc-compliance.service.js";
 import {
   createScheduledTrip,
   ownedTripResource,
@@ -67,24 +68,38 @@ export async function planServiceTrips(
       else if (!layout || (layout.seats as any[]).length !== bus.capacity)
         state = "Layout required";
       else {
-        const conflict = await M.Trip.exists({
-          operatorId: auth.operatorId,
-          busId: bus._id,
-          status: { $ne: "Cancelled" },
-          departureAt: { $lt: arrival },
-          $or: [
-            { arrivalAt: { $gt: departure } },
-            { arrivalAt: null, departureAt: { $gte: departure } },
-          ],
-        }).session(session || null);
-        const plannedConflict = entries.some(
-          (entry) =>
-            entry.busId === String(bus._id) &&
-            entry.state === "Ready" &&
-            new Date(entry.departureAt) < arrival &&
-            new Date(entry.arrivalAt) > departure,
-        );
-        if (conflict || plannedConflict) state = "Bus conflict";
+        const compliance = await evaluateVehicleDocumentCompliance(bus._id, {
+          tripWindow: { departureAt: departure, arrivalAt: arrival },
+          session: session || undefined,
+        });
+        if (!compliance.eligibleForScheduling) {
+          state = compliance.hasExpired
+            ? "Vehicle documents expired"
+            : compliance.hasRejected
+              ? "Vehicle documents rejected"
+              : !compliance.operationalReady
+                ? "Vehicle safety/maintenance hold"
+                : "Vehicle documents pending approval";
+        } else {
+          const conflict = await M.Trip.exists({
+            operatorId: auth.operatorId,
+            busId: bus._id,
+            status: { $ne: "Cancelled" },
+            departureAt: { $lt: arrival },
+            $or: [
+              { arrivalAt: { $gt: departure } },
+              { arrivalAt: null, departureAt: { $gte: departure } },
+            ],
+          }).session(session || null);
+          const plannedConflict = entries.some(
+            (entry) =>
+              entry.busId === String(bus._id) &&
+              entry.state === "Ready" &&
+              new Date(entry.departureAt) < arrival &&
+              new Date(entry.arrivalAt) > departure,
+          );
+          if (conflict || plannedConflict) state = "Bus conflict";
+        }
       }
       entries.push({
         serviceId,

@@ -8,6 +8,11 @@ export const User = model(
     operatorId: { type: objectId, index: true, immutable: true },
     partnerId: { type: objectId, immutable: true, index: true },
     fleetOwnerId: { type: objectId, immutable: true },
+    ownerProfileId: { type: objectId, index: true },
+    ownerTeamRole: { type: String, enum: ["Manager", "Accountant", "Call Center", "Read Only Viewer"] },
+    ownerLoginId: { type: String, lowercase: true, trim: true },
+    ownerCreatedBy: objectId,
+    ownerPermissions: { type: [String], default: undefined },
     partnerRole: { type: String, enum: partnerRoles },
     name: { type: String, required: true },
     email: { type: String, required: true, unique: true },
@@ -48,10 +53,11 @@ export const User = model(
     bookingAllowancePaise: { type: Number, default: 0, min: 0 },
   },
   [
+    { keys: { ownerLoginId: 1 }, options: { unique: true, partialFilterExpression: { ownerLoginId: { $type: "string" } } } },
     { keys: { operatorId: 1, salesPartnerId: 1 } },
     { keys: { partnerId: 1, role: 1, active: 1 } },
     { keys: { operatorId: 1, fleetOwnerId: 1 }, options: {
-      unique: true, partialFilterExpression: { role: "vehicle_owner" },
+      unique: true, partialFilterExpression: { role: "vehicle_owner", operatorId: { $type: "objectId" }, fleetOwnerId: { $type: "objectId" } },
     } },
   ],
 );

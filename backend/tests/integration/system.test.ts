@@ -3161,6 +3161,39 @@ describe("route seat-side fares", () => {
 });
 
 describe("Area Master", () => {
+  it("saves route segments without scheduled clocks and rejects offsets beyond route totals", async () => {
+    const input = {
+      source: "Mumbai", destination: "Pune",
+      boarding: [{ name: "Mumbai Stand" }], dropping: [{ name: "Pune Stand" }],
+      durationMinutes: 240, distanceKm: 200, status: "Active",
+      viaStops: [
+        { city: "Thane", distanceKm: 70, durationMinutes: 70 },
+        { city: "Lonavala", distanceKm: 180, durationMinutes: 190 },
+      ],
+    };
+    const result = await post("/operator/routes", input);
+    expect(result.status).toBe(201);
+    expect(result.body.data.departure).toBeUndefined();
+    expect(result.body.data.arrival).toBeUndefined();
+    expect(result.body.data.viaStops[1].distanceKm).toBe(180);
+    const viaCity: any = await M.City.findOne({operatorId:a.operatorId,name:"Lonavala"}).lean();
+    const pickup = await post("/operator/area-master/locations", {cityId:String(viaCity._id),name:"Highway Point",usage:"Both",status:"Active"});
+    expect(pickup.status).toBe(201);
+    const selectedId = pickup.body.data._id;
+    const linked = await post("/operator/routes", {...input,boarding:[{name:"Wrong label",locationId:selectedId}],dropping:[{name:"Wrong label",locationId:selectedId}]});
+    expect(linked.status).toBe(201);
+    expect(linked.body.data.boarding[0].name).toBe("Highway Point");
+    expect(linked.body.data.boarding[0].locationId).toBe(selectedId);
+    const outsideCity = await post("/operator/area-master/cities",{name:"Nashik",state:"Maharashtra",country:"India",status:"Active"});
+    const outsidePoint = await post("/operator/area-master/locations",{cityId:outsideCity.body.data._id,name:"Outside route",usage:"Both",status:"Active"});
+    const invalidPoint = await post("/operator/routes", {...input,boarding:[{name:"Outside route",locationId:outsidePoint.body.data._id}]});
+    expect(invalidPoint.status).toBe(400);
+
+    const invalid = await post("/operator/routes", { ...input, durationMinutes: 120 });
+    expect(invalid.status).toBe(400);
+    const backwards = await post("/operator/routes", { ...input, viaStops: [...input.viaStops].reverse() });
+    expect(backwards.status).toBe(400);
+  });
   async function createArea() {
     const source = await post("/operator/area-master/cities", {
       name: "Hyderabad",

@@ -1,0 +1,111 @@
+CRS PHASE 3 API REFERENCE - 3 DECEMBER 2026
+
+Base: /api/v1. JSON requests; success envelope { data: ... }, errors
+{ error: { code, message, requestId } }.
+Authoritative Zod schemas:
+  backend/src/modules/owner-panel/validators/owner-panel-phase3.schemas.ts
+  backend/src/modules/owner-panel/routes/owner-reliability.routes.ts
+
+AUTHENTICATION & RBAC
+- Owner: /auth/login with X-Aibus-Client: owner, Bearer accessToken. Active &
+  verified OwnerProfile required. Owner scopes derived server-side.
+- Driver: POST /driver/auth/login { contactOrLicence, pin } -> { accessToken, driver }.
+  Use driver JWT on /driver/* routes only (rate-limited, salted scrypt PIN).
+- GPS Device: x-device-key header from device registration on /tracking/ingest.
+- Admin / Operator: platform / operator JWT sessions with strict server checks.
+- Phase 3 Owner permissions: tracking:view, tracking:manage, emergency:view,
+  emergency:manage, providers:manage, replacements:manage, claims:manage,
+  drivers:manage, inspections:manage, reports:export.
+
+TRACKING & GPS
+- POST /owner/tracking/devices (tracking:manage)
+  { vehicleId, deviceId, providerType, providerName?, freshnessThresholdSeconds?, locationRetentionDays? }
+  201 returns one-time `deviceSecret` (only hash stored). Requires active vehicle assignment.
+- POST /tracking/ingest (header: x-device-key)
+  { deviceId, latitude, longitude, deviceTimestamp, speedKmh?, heading?, accuracyMeters?, ignitionOn?, batteryPercent?, tripId?, driverId?, locationSource? }
+  Validates lat/lng bounds, future timestamp cap, vehicle assignment/trip/driver
+  links, deduplicates events, updates VehicleLatestLocation atomically when newer.
+- GET /owner/tracking/vehicles (tracking:view)
+  Filters: vehicleId, category, operatorId, trackingStatus, emergencyStatus, vehicleStatus.
+- GET /owner/tracking/vehicles/:id/location (tracking:view)
+- GET /owner/tracking/vehicles/:id/history?from=&to=&limit=150 (tracking:view)
+
+DRIVER PORTAL (/driver)
+- GET /driver/me
+- POST /driver/shift { action: "start" | "end", tripId?: id | null }
+- POST /driver/location { latitude, longitude, speedKmh?, heading?, accuracyMeters? } (active shift required)
+- POST /driver/attachments (multipart field `file`, max 8MB PNG/JPEG/PDF)
+- POST /driver/incidents (assigned vehicle only; idempotent via idempotencyKey)
+- PATCH /driver/incidents/:id/status { status, notes? }
+- POST /owner/drivers/:id/portal-access { enabled: boolean, pin: string(4..16) } (drivers:manage)
+
+EMERGENCY CONTROL CENTRE & INCIDENTS
+- GET /owner/emergency/dashboard?preset=&from=&to=
+- GET /owner/emergency/incidents?status=&severity=&vehicleId=&from=&to=
+- POST /owner/emergency/incidents (idempotent via EmergencyOperation + idempotencyKey)
+- GET /owner/emergency/incidents/:id
+- PATCH /owner/emergency/incidents/:id/status { status, notes?, idempotencyKey? }
+  Validates transition graph; requires completed replacement journey/confirmed
+  alternative arrangements before Resolved/Closed when replacements exist;
+  critical accident safety hold persists independently via AccidentSafetyClearance.
+- GET /owner/emergency/escalation
+- PATCH /owner/emergency/escalation
+- POST /owner/emergency/escalation/run (owner-scoped reliable escalation sweep)
+
+BREAKDOWNS & ROADSIDE ASSISTANCE
+- GET /owner/breakdowns | POST /owner/breakdowns | PATCH /owner/breakdowns/:id
+  Resolved/Closed transactionally links 1 VehicleMaintenanceRecord + 1 VehicleExpense.
+- GET /owner/assistance/mechanics | POST /owner/assistance/mechanics | PATCH /owner/assistance/mechanics/:id
+- GET /owner/assistance/towing | POST /owner/assistance/towing | PATCH /owner/assistance/towing/:id
+  Provider confirmation required before acceptance/progress/completion; expenses deduplicated by (ownerProfileId, sourceModule, sourceRecordId).
+
+REPLACEMENTS, PASSENGER TRANSFERS & SAFETY CLEARANCE WORKFLOWS
+Mounted at:
+  - /owner/emergency/workflows...
+  - /operator/emergency/workflows...
+  - /platform/owners/emergency/workflows...
+Endpoints:
+- GET /.../workflows (persisted reservations, allocations, clearances, operations,
+  notifications, inspections, repairs, documents, confirmed booking passengers; operator
+  view excludes owner operations & private attachments)
+- GET /platform/owners/emergency/workflows/health (admin `platform:operators:read`:
+  replica set capability, unique index status, job leases, Manual Intervention &
+  Permanently Failed counts, expired active reservations)
+- POST /.../workflows/replacements/:id
+  { action: "allocate" | "start" | "record" | "alternative" | "alternative-complete" |
+            "complete" | "journey" | "arrived" | "cancel" | "fail" | "reject" | "release",
+    idempotencyKey, notes, passengers?, allocationIds? }
+- POST /.../workflows/clearances/:id
+  { status: "Inspection Pending" | "Inspection In Progress" | "Repairs Required" |
+            "Reinspection Required" | "Awaiting Approval" |
+            "Cleared for Service" | "Clearance Rejected",
+    idempotencyKey, notes, inspectionId?, repairId?, documents?, findings? }
+  "Cleared for Service" / "Clearance Rejected" require Admin `platform:verification:write`.
+  Original Booking / PNR / Payment records remain untouched across all flows.
+- POST /.../workflows/operations/:id/retry (Owner `emergency:manage` or Admin `platform:operators:write`)
+- POST /.../workflows/notifications/:id/ack (in-app delivery receipt acknowledgement)
+- POST /.../workflows/notifications/:id/retry { reason, providerConfirmedNotSent? }
+
+LEGACY REPLACEMENT & ACCIDENT/CLAIM ENDPOINTS
+- GET /owner/replacements | POST /owner/replacements
+- GET /owner/replacements/:id/candidates | POST /owner/replacements/:id/approve
+- GET /owner/accidents | POST /owner/accidents (creates persistent AccidentSafetyClearance)
+- GET /owner/insurance/claims | POST /owner/insurance/claims | PATCH /owner/insurance/claims/:id
+- GET /owner/service-providers | GET /owner/service-providers/nearby | POST /owner/service-providers
+
+REPORTS & EXPORTS
+- GET /owner/emergency/reports
+- GET /owner/emergency/reports/export?format=csv|xlsx|pdf
+  Supports 15 report types including grouped mechanic+towing `provider-performance`
+  and privacy-masked `location-history` (coordinates coarsened to 2 decimal places).
+
+ADMIN / OPERATOR COORDINATION
+- GET /platform/owners/emergency/overview
+- POST /platform/owners/emergency/providers
+- PATCH /platform/owners/:id/escalation
+- GET /operator/emergency/incidents
+- PATCH /operator/emergency/incidents/:id/status
+- GET /operator/emergency/replacements/:id/candidates
+- POST /operator/emergency/replacements/:id/approve
+
+All financial amounts are integer paise; calendar dates are Asia/Kolkata (IST).

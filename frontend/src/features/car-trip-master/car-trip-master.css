@@ -70,3 +70,69 @@
   border-color: #cfd5df;
   background: #eef0f4;
 }
+/* Trip Master: compact summaries and a readable operational list. */
+.car-trip-master-page { display: grid; gap: 20px; min-width: 0; }
+.app.ui-workspace .car-trip-master-page .mini-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 0; }
+.app.ui-workspace .car-trip-master-page .mini-stats > div { display: grid; gap: 10px; padding: 18px 20px; border: 1px solid #e3e8ef; border-radius: 12px; background: #fff; box-shadow: none; }
+.app.ui-workspace .car-trip-master-page .mini-stats span { font-size: 12px; color: #6b788c; font-weight: 500; }
+.app.ui-workspace .car-trip-master-page .mini-stats strong { font-size: 29px; color: #253146; font-weight: 650; letter-spacing: -.7px; }
+.car-trip-master-page > .panel { margin: 0; overflow: hidden; min-width: 0; }
+.trip-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.app.ui-workspace .car-trip-master-page .panel-heading { padding: 18px 20px; gap: 12px; }
+.app.ui-workspace .car-trip-master-page .panel-heading h3 { font-size: 17px; }
+.app.ui-workspace .car-trip-master-page .car-trips-table th { background: #f8fafc; font-size: 11px; font-weight: 600; padding: 13px 12px; }
+.app.ui-workspace .car-trip-master-page .car-trips-table td { padding: 18px 12px; font-size: 12px; line-height: 1.6; vertical-align: middle; }
+.car-trips-table td small { display: block; color: #7c889b; font-size: 11px; margin-top: 3px; }
+.app.ui-workspace .car-trip-master-page .car-trips-table tbody tr:nth-child(even) { background: #fcfdfe; }
+.app.ui-workspace .car-trip-master-page .car-trips-table tbody tr:hover { background: #f8fafc; }
+.car-trips-table td[data-label="Trip"] strong { font-size: 11px; font-weight: 600; color: #46556c; }
+.car-trips-table td[data-label="Route"] { font-weight: 600; color: #34445a; }
+.car-trip-master-page .status-pill { display: inline-flex; border-radius: 6px; padding: 3px 8px; font-size: 10px; background: #edf1f5; color: #657287; white-space: nowrap; }
+.car-trip-master-page .status-pill.active { background: #e9f5ed; color: #30744b; }
+.car-trip-master-page .status-pill.inactive { background: #fff0f0; color: #b84a4a; }
+.car-trip-master-page .status-pill.pending { background: #fff6e6; color: #99702c; }
+.app.ui-workspace .car-trip-master-page .car-trip-actions .btn { font-size: 11px; min-height: 32px; padding: 6px 8px; }
+/* Scheduling stays a full page with Back and distinct form sections. */
+.app.ui-workspace .workspace-page-view.trip-schedule-page { max-width: 1120px; margin-inline: auto; border: 1px solid #e3e8ef; border-radius: 14px; overflow: hidden; background: #fff; }
+.app.ui-workspace .trip-schedule-page .workspace-page-heading { padding: 22px 26px; gap: 18px; }
+.trip-schedule-page .workspace-page-heading > div > span { display: none; }
+.app.ui-workspace .trip-schedule-page .workspace-page-heading h2 { font-size: 23px; font-weight: 650; letter-spacing: -.6px; }
+.app.ui-workspace .trip-schedule-page .car-editor-body { padding: 24px; background: #f7f9fb; gap: 18px; }
+.trip-form-section { display: grid; gap: 18px; padding: 20px; background: #fff; border: 1px solid #e3e8ef; border-radius: 10px; min-width: 0; }
+.trip-section-heading h3 { margin: 0; font-size: 15px; font-weight: 650; color: #263348; }
+.trip-section-heading p { margin: 5px 0 0; font-size: 12px; color: #718095; line-height: 1.5; }
+.trip-schedule-page .car-editor-row { gap: 18px; }
+.app.ui-workspace .trip-schedule-page label { font-size: 12px; font-weight: 500; color: #536176; gap: 7px; }
+.trip-schedule-page .car-editor-row > div:not(.car-editor-row) { padding: 12px 14px; background: #f8fafc; border-radius: 8px; font-size: 12px; color: #536176; }
+.trip-schedule-page .car-editor-row > div p { margin: 6px 0 0; font-size: 12px; }
+.trip-schedule-page .scheduled-layout-preview { max-width: 320px; border: 1px solid #e5eaf0; padding: 10px; background: #f8fafc; }
+.app.ui-workspace .trip-schedule-page .route-editor-card { background: #fff; padding: 20px; border-color: #e3e8ef; border-radius: 10px; gap: 14px; }
+.trip-schedule-page .route-editor-card > strong { font-size: 14px; }
+.trip-schedule-page .route-editor-card p { margin: 0; font-size: 12px; color: #718095; line-height: 1.6; }
+.trip-schedule-page .route-editor-card h4 { font-size: 12px; margin: 6px 0 12px; color: #536176; }
+.trip-schedule-page .car-editor-capacity { padding: 12px 14px; border-color: #dcebe3; background: #f6faf8; font-size: 12px; line-height: 1.6; }
+.trip-schedule-page .car-editor-capacity svg { flex-shrink: 0; }
+.trip-schedule-page .trip-amenities { margin: 0; padding: 18px 20px; background: #fff; border: 1px solid #e3e8ef; border-radius: 10px; }
+.trip-schedule-page fieldset label { display: inline-flex; align-items: center; margin: 5px; gap: 6px; }
+.app.ui-workspace .trip-schedule-page input[type="checkbox"] { width: 16px; height: 16px; min-height: 16px; padding: 0; margin: 0; accent-color: var(--brand-accent); }
+.app.ui-workspace .trip-schedule-page .car-editor-footer { padding: 16px 24px; background: #fff; border-top: 1px solid #e3e8ef; }
+.trip-schedule-page .car-editor-form > .counter-alert { margin: 0 24px 18px; }
+@media (max-width: 1100px) {
+  .app.ui-workspace .car-trip-master-page .car-trips-table td { padding: 12px 14px; }
+  .app.ui-workspace .car-trip-master-page .car-trip-actions .btn { min-height: 40px; }
+  .car-trips-table tbody td::before { font-size: 10px; font-weight: 500; letter-spacing: .02em; }
+}
+@media (max-width: 650px) {
+  .app.ui-workspace .car-trip-master-page .mini-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .app.ui-workspace .car-trip-master-page .mini-stats > div { padding: 14px; }
+  .app.ui-workspace .car-trip-master-page .panel-heading { flex-wrap: wrap; padding: 16px; }
+  .trip-header-actions { width: 100%; }
+  .trip-header-actions .primary { flex: 1; }
+  .app.ui-workspace .trip-schedule-page .workspace-page-heading { padding: 18px 14px; gap: 12px; }
+  .app.ui-workspace .trip-schedule-page .workspace-page-heading h2 { font-size: 19px; }
+  .app.ui-workspace .trip-schedule-page .car-editor-body { padding: 12px; gap: 12px; }
+  .trip-form-section, .app.ui-workspace .trip-schedule-page .route-editor-card { padding: 14px; }
+  .trip-schedule-page .car-editor-row { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .app.ui-workspace .trip-schedule-page .route-editor-card label { grid-template-columns: minmax(0, 1fr) !important; }
+  .trip-schedule-page .trip-amenities { padding: 14px; }
+}

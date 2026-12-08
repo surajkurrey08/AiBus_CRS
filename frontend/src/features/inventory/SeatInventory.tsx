@@ -4,25 +4,30 @@ import { Panel, useStored } from "../../components/index.ts";
 import { useWorkspace } from "../../context/WorkspaceContext.tsx";
 import { type Row, money } from "../../data/demo-data.ts";
 import { LiveSeats } from "./LiveSeats.tsx";
+import { TripDatePicker } from "./TripDatePicker";
+import "./seat-inventory.css";
 export function SeatInventory(props: {
   routes: Row[];
   date: string;
+  onDateChange?: (date: string) => void;
   notify: (m: string) => void;
 }) {
   const ws = useWorkspace();
-  return ws.demo ? (
+  return <div className="seat-inventory-page">{ws.demo ? (
     <DemoSeatInventory {...props} />
   ) : (
-    <LiveSeats date={props.date} />
-  );
+    <LiveSeats date={props.date} onDateChange={props.onDateChange} />
+  )}</div>;
 }
 function DemoSeatInventory({
   routes,
   date,
+  onDateChange,
   notify,
 }: {
   routes: Row[];
   date: string;
+  onDateChange?: (date: string) => void;
   notify: (m: string) => void;
 }) {
   const [deck, setDeck] = useState("Lower deck"),
@@ -38,6 +43,7 @@ function DemoSeatInventory({
   return (
     <>
       <div className="trip-bar">
+        {onDateChange && <TripDatePicker date={date} onChange={onDateChange} />}
         <label>
           Select route
           <select

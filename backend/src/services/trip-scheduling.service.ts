@@ -1,4 +1,6 @@
+import { tripStopSchedule } from "./trip-stop-schedule.service.js";
 import mongoose from "mongoose";
+import { assertOwnerVehicleScheduling } from "../modules/owner-panel/services/owner-connections.service.js";
 import * as M from "../models/index.js";
 import { fail, type Principal } from "../utils/core.js";
 import { tripInput } from "../validators/operator.schemas.js";
@@ -63,6 +65,7 @@ export async function createScheduledTrip(
         { $inc: { schedulingRevision: 1 } },
         { session },
       );
+      if (await M.EmergencyReservation.exists({ activeVehicleId: car._id }).session(session)) fail(409, "EMERGENCY_RESERVED", "Vehicle is reserved for emergency assistance");
       const route = await ownedTripResource(
         M.Route,
         auth,
@@ -97,6 +100,8 @@ export async function createScheduledTrip(
       if (arrivalAt <= departure) {
         fail(400, "INVALID_ARRIVAL", "Arrival must follow departure");
       }
+
+      await assertOwnerVehicleScheduling(car, auth.operatorId!, session, { departureAt: departure, arrivalAt });
 
       // Check for vehicle scheduling conflicts / overlap
       if (
@@ -328,6 +333,7 @@ export async function createScheduledTrip(
             ...owner,
             amenities: input.amenities,
             carId: car._id,
+            ownerProfileId: car.ownerProfileId ?? null,
             fleetOwnerId: car.ownerId ?? null,
             busId: car._id,
             routeId: route._id,
@@ -340,6 +346,7 @@ export async function createScheduledTrip(
             totalPhysicalSeats,
             journeyDate: input.journeyDate,
             departureAt: departure,
+            ...await tripStopSchedule(route,auth.operatorId,departure,arrivalAt,input.stopTimeOverrides,session),
             arrivalAt,
             estimatedArrivalAt: arrivalAt,
             baseFarePaise,
@@ -416,6 +423,7 @@ export async function createScheduledTrip(
       : new Date(+departure + route.durationMinutes * 60000);
     if (arrivalAt <= departure)
       fail(400, "INVALID_ARRIVAL", "Arrival must follow departure");
+    await assertOwnerVehicleScheduling(bus, auth.operatorId!, session, { departureAt: departure, arrivalAt });
     const layout = await M.Layout.findOne({ ...owner, busId })
       .session(session)
       .lean();
@@ -572,10 +580,12 @@ export async function createScheduledTrip(
     const [trip] = await M.Trip.create(
       [
         {
-          ...input,
+          ...Object.fromEntries(Object.entries(input).filter(([key])=>key!=="stopTimeOverrides")),
           ...owner,
+          ownerProfileId: bus.ownerProfileId ?? null,
           fleetOwnerId: bus.ownerId ?? null,
           crewIds,
+          ...await tripStopSchedule(route,auth.operatorId,departure,arrivalAt,input.stopTimeOverrides,session),
           arrivalAt,
           inventoryOwner: "internal",
           seats,

@@ -63,7 +63,7 @@ it("filters cars by category and opens add car modal with capacity validation", 
   expect(screen.getByRole("heading", { name: "Add New Vehicle" })).toBeTruthy();
 
   // Verify strict physical capacity invariant notice
-  expect(screen.getByText(/Strict Physical Capacity Invariant/)).toBeTruthy();
+  expect(screen.getByText(/Driver seat is always non-bookable/)).toBeTruthy();
   await user.click(screen.getByRole("radio", { name: "Mini Bus" }));
   expect(screen.getByLabelText("Mini Bus Make")).toBeTruthy();
   expect(screen.getByText(/Create a Mini Bus template/)).toBeTruthy();
@@ -83,6 +83,7 @@ it("filters saved layouts by vehicle type and displays their passenger capacity"
   expect(screen.queryByRole("option", { name: /Traveller/ })).toBeNull();
   await user.selectOptions(screen.getByLabelText(/Seat layout/), "car-muv6");
   expect(screen.getByText("6 passenger seats + 1 driver seat")).toBeTruthy();
+  expect(screen.queryByLabelText("Car Category")).toBeNull();
   await user.click(screen.getByRole("radio", { name: "Mini Bus" }));
   expect(await screen.findByRole("option", { name: "Traveller (12 passengers)" })).toBeTruthy();
   expect(screen.queryByRole("option", { name: /SUV/ })).toBeNull();
@@ -92,4 +93,16 @@ it("filters saved layouts by vehicle type and displays their passenger capacity"
   await user.click(screen.getByRole("radio", { name: "Bus" }));
   expect(screen.getByRole("option", { name: "Coach (40 passengers)" })).toBeTruthy();
   expect(screen.queryByText("12 passenger seats + 1 driver seat")).toBeNull();
+});
+
+it("combines fleet search with status filtering and restores results when filters are cleared",async()=>{
+ const user=userEvent.setup();render(<CarMaster/>);
+ await user.type(screen.getByRole("searchbox",{name:"Search fleet"}),"dl-01");
+ expect(screen.getByText("DL-01-AB-1234")).toBeTruthy();
+ expect(screen.queryByText("MH-02-CD-5678")).toBeNull();
+ await user.selectOptions(screen.getByLabelText("Filter vehicle status"),"Inactive");
+ expect(screen.queryByText("DL-01-AB-1234")).toBeNull();
+ await user.click(screen.getByRole("button",{name:"Clear filters"}));
+ expect(screen.getByText("DL-01-AB-1234")).toBeTruthy();
+ expect((screen.getByRole("searchbox",{name:"Search fleet"}) as HTMLInputElement).value).toBe("");
 });

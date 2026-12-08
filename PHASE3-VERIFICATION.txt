@@ -1,0 +1,108 @@
+CRS OWNER PANEL - PHASE 3 VERIFICATION
+Review date: 3 December 2026 (Asia/Kolkata)
+
+STATUS
+Phase 3 core functionality AND Phase 3 reliability hardening are internally
+implemented and verified against all requested lint, typecheck, build, UI,
+integration, concurrency, and crash-recovery suites.
+Internal codebase is feature-complete for Phase 3 (no Phase 4 started).
+Production rollout remains conditional on deploying MongoDB replica-set indexes,
+running readiness/migration dry-run checks, and wiring external notification/map/
+hardware integrations listed in PHASE3-EXTERNAL-INTEGRATIONS.txt.
+No production database, credentials, secrets, or Git remotes were modified.
+Integration tests used temporary in-memory MongoDB replica sets (MongoDB 7.0.14).
+
+PREVIOUSLY COMPLETED WORKFLOWS (VERIFIED)
+- Authenticated GPS ingest (/tracking/ingest); coordinate/timestamp validation;
+  event deduplication; atomic sequential & concurrent out-of-order protection
+  on VehicleLatestLocation; freshness classification (Live / Delayed / Offline /
+  Location Unavailable / Not Connected); GPS history & TTL expiry.
+- Driver Portal PIN auth (salted scrypt, rate-limited), scoped driver JWT, active
+  vehicle/trip binding, explicit shift start/end privacy gate, photo upload
+  to private owner vault, and driver SOS submission.
+- Owner Emergency Control Centre (15 KPIs), SOS idempotency, state transition
+  machine, breakdown reporting synced transactionally to Phase 2 maintenance and
+  expenses, mechanic/towing provider confirmation enforcement, replacement
+  candidate safety/maintenance/compliance/overlap checks, dual Owner/Operator
+  approval keeping original Booking/PNR/Payment intact, accident logging,
+  manual InsuranceClaim register separate from ticket revenue, provider
+  directory + Haversine straight-line nearby search, and 15 PDF/CSV/XLSX reports
+  with coarse 2-decimal GPS coordinate masking in exports.
+
+RELIABILITY LAYER & FINALIZATION WORK VERIFIED
+- Durable EmergencyOperation log + AsyncLocalStorage MongoDB transaction wrapper
+  (atomicEmergency / durableEmergency) failing closed on non-replica-set DBs.
+- Passenger transfer completion workflow (allocate, start, record, alternative,
+  alternative-complete, complete, journey continuation, arrived arrival release)
+  supporting partial boarding and multiple replacement vehicles per incident via
+  EmergencyReservation & EmergencyPassengerAllocation unique indexes.
+- Replacement reservation release guards (blocks unsafe release or expiry while
+  passengers are Transferring/Transferred/Journey Resumed; creates manual review
+  operations for expired in-transit reservations; reconciles unused expired
+  reservations automatically every 10s).
+- Audited AccidentSafetyClearance lifecycle requiring formal post-incident
+  inspection, completed maintenance repair, supporting evidence attachments, zero
+  remaining critical/expired compliance blocks, and platform verification
+  authority (`platform:verification:write`) before `"Cleared for Service"`.
+- Persistent EmergencyNotificationDelivery outbox with idempotent deduplication,
+  exponential backoff retries, permanently failed dead-letter states, uncertain
+  network outcome protection (preventing unsafe blind retries), and explicit
+  `"Skipped"` state for unconfigured channels.
+- Reliable escalation sweep using unique EmergencyEscalationEvent records
+  inside atomic transactions.
+- UI & Bug Fixes During Resumed Finalization:
+  * Removed duplicate <EmergencyWorkflowPanel /> mount in
+    admin/src/features/owners/AdminOwnersPanel.tsx.
+  * Audited and removed temporary patching scripts (.temp/phase3-*.mjs) after
+    confirming zero runtime/test dependencies on .temp.
+
+ACTUAL VERIFICATION COMMANDS & RESULTS (POST-FINAL-EDIT)
+Executed cleanly from repository root:
+1. npm run lint -> PASS (0 errors)
+2. npm run typecheck -> PASS (0 errors)
+3. npm run build -w backend -> PASS
+4. npm run build -w owner -> PASS (dist/ built in 2.24s)
+5. npm run build -w admin -> PASS (dist/ built in 2.13s)
+6. npm run build -w frontend -> PASS (dist/ built in 3.94s)
+7. npm test -w owner -> PASS: 5 test files, 16/16 tests passed
+   - EmergencyReliability.test.tsx (5)
+   - VehicleOwnerPanel.test.tsx (6)
+   - OwnerPortalPhase1.test.tsx (2)
+   - OwnerPortalPhase2.test.tsx (1)
+   - OwnerPortalPhase3.test.tsx (2)
+8. npm test -w admin -> PASS: 9 test files, 29/29 tests passed
+   - includes emergency-reliability.test.tsx (2)
+9. npm test -w frontend -> PASS: 25 test files, 97/97 tests passed
+   - includes emergency-reliability.test.tsx (2)
+10. Backend integration suites (--fileParallelism=false) -> PASS: 6 files, 67/67 tests passed
+   - tests/integration/owner-panel-phase1.test.ts (4/4)
+   - tests/integration/owner-panel-phase2.test.ts (3/3)
+   - tests/integration/owner-panel-phase3.test.ts (8/8)
+   - tests/integration/owner-panel-reliability.test.ts (38/38: passenger transfer,
+     partial/multi-vehicle allocation, reservation expiry/release/conflict,
+     safety clearance evidence & authority, crash injection rollback/recovery
+     at transferWritten/afterWrites/reservationWritten/afterCommit, notification
+     outbox dedupe/retry/uncertain/skipped/in-app ack, reliable escalation,
+     concurrent GPS, concurrent SOS/mechanic/towing/resolution/clearance races,
+     operator scoping, migration dry-run, fail-closed index check)
+   - tests/integration/car-trip-master.test.ts (11/11)
+   - tests/integration/booking-income-report.test.ts (3/3)
+
+CRASH RECOVERY & CONCURRENCY EVIDENCE
+- Failure injection tests (`setEmergencyFailureInjector`) verify zero partial
+  writes on crash before/after writes inside MongoDB transactions and exact
+  state recovery via `recoverEmergencyOperations()`, while committed operations
+  replay cached results idempotently after disconnect (`afterCommit`).
+- Competing simultaneous reservation requests, seat allocations, SOS submissions,
+  mechanic assignments, towing completions, incident resolutions, and safety
+  approvals serialize via unique partial indexes + transactional writes.
+- Dropping a required integrity index (`activeVehicleId`) causes workflow entry
+  to fail closed with HTTP 503 `EMERGENCY_INDEX_REQUIRED`.
+
+EXTERNAL / DEPLOYMENT REMINDERS
+- SMS, WhatsApp, and Push external provider gateways are intentionally not
+  implemented and mark deliveries `Skipped`.
+- Email notifications require SMTP_HOST / MAIL_FROM configuration.
+- GPS hardware, embedded map tile services, and third-party insurer/towing APIs
+  remain external integrations (see PHASE3-EXTERNAL-INTEGRATIONS.txt &
+  PHASE3-DEPLOYMENT-CHECKLIST.txt).

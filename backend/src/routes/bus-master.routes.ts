@@ -200,7 +200,8 @@ export function busMasterRouter() {
         input = busMasterAssignmentInput.parse(req.body);
       let value: any;
       await mongoose.connection.transaction(async (session) => {
-        await owned(M.Bus, req, busId, session);
+        const assignedBus = await owned(M.Bus, req, busId, session);
+        if (input.ownerId !== undefined && assignedBus.ownerProfileId && String(input.ownerId || "") !== String(assignedBus.ownerId || "")) fail(403, "OWNER_CONFIRMATION_REQUIRED", "Independent owner vehicles are assigned through Owner Connections");
         if (input.coachTypeId) {
           const coach = await owned(
             M.CoachType,
@@ -213,6 +214,7 @@ export function busMasterRouter() {
         }
         if (input.ownerId) {
           const owner = await owned(M.FleetOwner, req, input.ownerId, session);
+          if (owner.ownerProfileId && String(input.ownerId) !== String(assignedBus.ownerId || "")) fail(403, "OWNER_CONFIRMATION_REQUIRED", "Owner confirmation is required before changing independent vehicle ownership");
           if (owner.status !== "Active")
             fail(409, "INACTIVE_OWNER", "Select an active owner");
         }

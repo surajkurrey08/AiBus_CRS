@@ -41,6 +41,18 @@ import {
 } from "./modules/auth/index.js";
 import { operatorRouter } from "./routes/operator.routes.js";
 import { vehicleOwnerManagementRouter, vehicleOwnerRouter } from "./routes/vehicle-owner.routes.js";
+import { ownerConnectionsRouter, operatorOwnerConnectionsRouter } from "./modules/owner-panel/routes/owner-connections.routes.js";
+import { operatorOwnerApiGate } from "./modules/owner-panel/middleware/operator-owner-api.middleware.js";
+import { operatorOwnerFleetRouter, ownerFleetPhotosRouter } from "./modules/owner-panel/routes/owner-fleet-create.routes.js";
+import { ownerTeamGate } from "./modules/owner-panel/middleware/owner-team.middleware.js";
+import { ownerWorkspaceRouter, operatorOwnerWorkspaceRouter, adminOwnerWorkspaceRouter } from "./modules/owner-panel/routes/owner-workspace.routes.js";
+import { ownerPanelRouter } from "./modules/owner-panel/routes/owner-panel.routes.js";
+import { adminVehicleDocumentRouter } from "./modules/owner-panel/routes/vehicle-doc-admin.routes.js";
+import {
+  driverPortalRouter,
+  gpsIngestionRouter,
+  ownerPhase3Router,
+} from "./modules/owner-panel/routes/owner-phase3.routes.js";
 import { paymentRouter } from "./routes/payment.routes.js";
 import { razorpayWebhook } from "./services/razorpay.service.js";
 import {
@@ -240,9 +252,27 @@ export function createApp(
     agencyFinanceRouter(config, true),
   );
   app.use("/api/v1/finance", authenticate(config), financeRouter());
-  app.use("/api/v1/operator", authenticate(config), operatorStaffOnly);
+  app.use("/api/v1/operator", authenticate(config), operatorStaffOnly, operatorOwnerApiGate);
+  app.use("/api/v1/tracking", gpsIngestionRouter(limiter));
+  app.use("/api/v1/driver", driverPortalRouter(config, limiter));
+  app.use("/api/v1/owner", authenticate(config), ownerTeamGate);
+  app.use("/api/v1/owner/workspace", ownerWorkspaceRouter());
+  app.use("/api/v1/owner", ownerFleetPhotosRouter(config));
+  app.use("/api/v1/operator/owner-connections", operatorOwnerFleetRouter(config));
+  app.use("/api/v1/operator/owner-workspace", operatorOwnerWorkspaceRouter());
+  app.use("/api/v1/platform/owners/workspace", authenticate(config), adminOwnerWorkspaceRouter());
+  app.use("/api/v1/owner", authenticate(config), ownerConnectionsRouter());
+  app.use("/api/v1/owner", authenticate(config), (req, _res, next) => {
+    if (req.path.startsWith("/counter") || (req.method !== "GET" && /^\/bookings(?:\/|$)/.test(req.path))) return next(new AppError(403, "OWNER_VIEW_ONLY", "Trip and booking operations are managed by the operator"));
+    next();
+  });
+  app.use("/api/v1/operator/owner-connections", operatorOwnerConnectionsRouter(limiter));
+  app.use("/api/v1/owner", authenticate(config), ownerPhase3Router(config));
+  app.use("/api/v1/owner", authenticate(config), ownerPanelRouter(config));
   app.use("/api/v1/owner", authenticate(config), vehicleOwnerRouter(config));
-  app.use("/api/v1/operator", vehicleOwnerManagementRouter());
+  app.use("/api/v1/operator", vehicleOwnerManagementRouter(config));
+  app.use("/api/v1/platform/vehicle-document-requests", authenticate(config), adminVehicleDocumentRouter(config));
+  app.use("/api/v1/platform/vehicle-documents", authenticate(config), adminVehicleDocumentRouter(config));
   app.use("/api/v1/operator/operations", operationsRouter(config));
   app.use(
     "/api/v1/platform/operations",

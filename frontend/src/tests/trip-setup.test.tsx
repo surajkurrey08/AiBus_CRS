@@ -92,7 +92,7 @@ it("accepts separate double and single fares while scheduling and requires both 
   const user = userEvent.setup();
   render(<TripControls />);
   await user.click(screen.getByRole("button", { name: "Schedule a trip" }));
-  const form = within(screen.getByRole("dialog", { name: "Schedule a trip" }));
+  const form = within(screen.getByRole("region", { name: "Schedule a trip" }));
   await user.selectOptions(form.getByLabelText("Bus"), "bus-1");
   await user.selectOptions(form.getByLabelText("Route"), "route-1");
   fireEvent.change(form.getByLabelText("Journey date"), {
@@ -144,7 +144,7 @@ it("saves a missing layout inside scheduling without submitting the trip or losi
   render(<TripControls />);
   await user.click(screen.getByRole("button", { name: "Schedule a trip" }));
   const schedule = within(
-    screen.getByRole("dialog", { name: "Schedule a trip" }),
+    screen.getByRole("region", { name: "Schedule a trip" }),
   );
   await user.selectOptions(schedule.getByLabelText("Bus"), "bus-1");
   await user.selectOptions(schedule.getByLabelText("Route"), "route-1");

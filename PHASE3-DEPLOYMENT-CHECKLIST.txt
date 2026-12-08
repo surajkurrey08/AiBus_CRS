@@ -1,0 +1,57 @@
+CRS PHASE 3 DEPLOYMENT CHECKLIST
+Date: 3 December 2026 (Asia/Kolkata)
+
+Follow strictly in order for any Staging or Production deployment. Do NOT skip dry-runs.
+
+[1] INFRASTRUCTURE & PREREQUISITES
+[ ] Confirm MongoDB runs as a Replica Set or `mongos` supporting multi-document
+    transactions (tested on MongoDB 7.0.14). Standalone servers fail closed.
+[ ] Take a verified database snapshot / backup before applying index or migration changes.
+[ ] Verify environment variables: JWT_SECRET (>=64 chars), OWNER_WEB_ORIGIN, ADMIN_WEB_ORIGIN,
+    WEB_ORIGIN, UPLOAD_DIR (persistent non-temp storage), optional SMTP_* variables.
+
+[2] LEGACY INDEX REVIEW (ONLY IF UPGRADING EXISTING PRE-PHASE-3 DATABASE)
+[ ] Inspect `users` collection indexes for old partial unique index on
+    `{ operatorId: 1, fleetOwnerId: 1 }` (`partialFilterExpression: { role: "vehicle_owner" }`).
+    Because `owner-panel` updated the partial filter to require objectId types on
+    `operatorId` & `fleetOwnerId`, replace the old index manually during maintenance
+    before running `createIndexes()` so multiple platform-level vehicle owners without
+    an `operatorId` can coexist cleanly.
+
+[3] PHASE 3 READINESS DRY-RUN & DATA MIGRATION
+[ ] Run dry-run assessment (read-only):
+      npx tsx backend/src/scripts/owner-phase3-readiness.ts
+[ ] Inspect JSON output for `conflicts`, `manualReviewRequests`, `missingReservations`,
+    `missingSafetyHolds`, and `latestLocationsWithoutExpiry`. Resolve any conflicting
+    legacy replacement vehicle reservations before proceeding.
+[ ] Apply Phase 3 migration with an active `super_admin` user ID:
+      npx tsx backend/src/scripts/owner-phase3-readiness.ts --apply --actor-id=<SUPER_ADMIN_OBJECT_ID>
+[ ] Optionally run role/escalation backfill ONLY if you intend to upgrade full-default
+    Phase 1/2 owners (`backfillOwnerPhase3Records()` skips customized/restricted owners):
+      Call or run scripted invocation of `backfillOwnerPhase3Records()` after review.
+
+[4] CREATE REQUIRED MONGODB INDEXES (FAIL-CLOSED REQUIREMENT)
+[ ] Execute from `backend/`:
+      npm run indexes -w backend
+    (Runs `src/scripts/create-indexes.ts` creating all unique/partial/2dsphere/TTL indexes
+    without dropping existing indexes.)
+[ ] Confirm TTL index `ttl_location_events` on `VehicleLocationEvent.expiresAt` and
+    `uniq_expense_source_record` on `VehicleExpense` are present.
+
+[5] DEPLOY APPLICATION & BACKGROUND JOBS
+[ ] Build all workspaces (`npm run build -w backend`, `owner`, `admin`, `frontend`).
+[ ] Start backend API (`npm run start -w backend`) and verify `runOperationalJobs` or
+    worker (`npm run worker -w backend`) executes periodic jobs:
+      - owner-emergency-recovery (10s)
+      - owner-reservation-reconciliation (10s)
+      - owner-notification-outbox (10s)
+      - owner-emergency-escalation (60s)
+      - owner-compliance-reminders (60s)
+
+[6] POST-DEPLOYMENT HEALTH & SMOKE VERIFICATION
+[ ] Authenticate as Platform Admin (`platform:operators:read`) and call:
+      GET /api/v1/platform/owners/emergency/workflows/health
+    Verify response: `{ transactionCapable: true, indexesReady: true, manualOperations: 0 }`.
+[ ] Verify Driver Portal login rate-limiting and shift-gated location ping on a test trip.
+[ ] Verify Owner Live Tracking coordinate plot, Emergency Control Centre KPI load, and
+    CSV/XLSX/PDF report exports (confirming coordinates in exports are rounded to 2 decimals).

@@ -1,0 +1,57 @@
+CRS PHASE 3 EXTERNAL INTEGRATIONS SPECIFICATION
+Date: 3 December 2026 (Asia/Kolkata)
+
+This document records the exact boundary between locally implemented CRS Phase 3
+capabilities and external hardware/provider integrations that must be provisioned
+or wired per deployment environment. No external dispatch, SMS, or map tile calls
+have been mocked as working in production.
+
+1. EMAIL NOTIFICATIONS (SMTP)
+- Current State: Implemented via `nodemailer` inside `owner-notification-outbox.service.ts`
+  and `owner-reminders.service.ts`.
+- Required Production Env: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`,
+  verified `MAIL_FROM`.
+- Behavior Without Config: Deliveries are explicitly marked `Skipped` with reason
+  `"No configured delivery adapter or recipient for this channel"`.
+
+2. SMS / WHATSAPP / PUSH NOTIFICATIONS
+- Current State: Channel flags and outbox tracking exist (`EmergencyNotificationDelivery`),
+  and in-app notifications work natively. SMS, WhatsApp, and Push delivery adapters
+  are intentionally NOT connected to a third-party gateway in this release.
+- Behavior Without Config: Marked `Skipped` automatically; never falsely marked `Sent` or
+  `Delivered`. External webhook/provider adapters (e.g. Twilio/Gupshup/FCM) can plug
+  cleanly into `deliverEmergencyNotifications(..., customSender)` in a future integration step.
+
+3. GPS HARDWARE DEVICES & TELEMETRY
+- Current State: Authenticated HTTPS JSON push ingestion is live at
+  `POST /api/v1/tracking/ingest` (`x-device-key` SHA-256 secret verification,
+  coordinate bounds checking, deduplication, out-of-order protection, TTL retention).
+- External Dependency: Physical OBD/AIS-140/Teltonika device installation, protocol
+  translator bridge converting vendor TCP packets to `/api/v1/tracking/ingest` JSON,
+  device key provisioning, and periodic key rotation.
+
+4. DRIVER MOBILE BACKGROUND GPS
+- Current State: Browser-based responsive Driver Shift & SOS Portal (`?mode=driver`)
+  supports explicit shift-gated foreground `navigator.geolocation` location pings.
+- Limitation / External Need: Standard mobile browsers cannot sustain continuous locked-screen
+  background GPS streaming. Continuous background tracking requires a native Android/iOS
+  wrapper posting to `/api/v1/driver/location` using the scoped driver JWT during active shifts.
+
+5. MAP TILE & ROUTING SERVICES
+- Current State: Zero paid map API dependency. Live Fleet Tracking plots real coordinates
+  on a vector SVG coordinate map with outbound OpenStreetMap links for operators.
+  Nearby provider search uses Haversine straight-line calculation labeled
+  `"Straight-line estimate (not road distance)"`.
+- External Dependency: Commercial vector tile keys (Mapbox / Google Maps / HERE) and road-distance
+  routing APIs remain optional future add-ons.
+
+6. ROADSIDE MECHANICS, TOWING & EMERGENCY SERVICES (112 / 108 / 101)
+- Current State: Internal ServiceProvider directory, dispatch request logs, and mandatory
+  provider/coordinator confirmation workflow before state completion.
+- External Dependency: Live garage/towing telematics availability APIs and emergency
+  services CAD integration do not exist. UI prominently displays official national emergency
+  numbers (112 / 108 / 101) for life-threatening situations.
+
+7. INSURANCE INSURERS
+- Current State: Manual InsuranceClaim tracking lifecycle separate from ticket revenue.
+- External Dependency: Direct insurer claim-filing/surveyor webhooks or settlement feeds.

@@ -147,3 +147,26 @@ export async function downloadPlatformBookingIncomeExport(
  link.click();
  URL.revokeObjectURL(url);
 }
+
+export async function fetchPlatformAttachmentBlobUrl(
+ attachmentId: string,
+ retry = true,
+): Promise<{ url: string; mimeType: string }> {
+ const response = await fetch(
+  `/api/v1/platform/vehicle-document-requests/attachments/${attachmentId}`,
+  {
+   credentials: "include",
+   headers: { Authorization: `Bearer ${accessToken}`, "X-Aibus-Client": "admin" },
+  },
+ );
+ if (response.status === 401 && retry) {
+  await refreshSession();
+  return fetchPlatformAttachmentBlobUrl(attachmentId, false);
+ }
+ if (!response.ok) {
+  const body = await readApiResponse(response);
+  throw new Error(body.error?.message || "Failed to load document preview");
+ }
+ const blob = await response.blob();
+ return { url: URL.createObjectURL(blob), mimeType: blob.type || "application/octet-stream" };
+}

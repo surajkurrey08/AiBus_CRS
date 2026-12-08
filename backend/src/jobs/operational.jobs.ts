@@ -15,8 +15,16 @@ import {
   publishOutbox,
 } from "./booking.jobs.js";
 import { logger } from "../utils/core.js";
+import { runOwnerComplianceRemindersSweep } from "../modules/owner-panel/services/owner-reminders.service.js";
+import { runEmergencyEscalationSweep } from "../modules/owner-panel/services/owner-accidents-claims.service.js";
+import { recoverEmergencyOperations } from "../modules/owner-panel/services/owner-workflow.service.js";
+import { reconcileEmergencyReservations } from "../modules/owner-panel/services/owner-emergency-lifecycle.service.js";
+import { deliverEmergencyNotifications } from "../modules/owner-panel/services/owner-notification-outbox.service.js";
 export async function runOperationalJobs(config: Config, io?: Server) {
   const jobs: [string, (signal: AbortSignal) => Promise<unknown>, number][] = [
+    ["owner-emergency-recovery", async () => recoverEmergencyOperations(), 10000],
+    ["owner-reservation-reconciliation", async () => reconcileEmergencyReservations(), 10000],
+    ["owner-notification-outbox", async () => deliverEmergencyNotifications(config), 10000],
     ["hold-expiry", async () => reconcileExpiredHolds(), 10000],
     [
       "razorpay-reconciliation",
@@ -33,6 +41,16 @@ export async function runOperationalJobs(config: Config, io?: Server) {
     [
       "integrity-scan",
       (signal) => scanOperationalIntegrity(signal, config.OPS_STUCK_MS),
+      60000,
+    ],
+    [
+      "owner-compliance-reminders",
+      async () => runOwnerComplianceRemindersSweep(config),
+      60000,
+    ],
+    [
+      "owner-emergency-escalation",
+      async () => runEmergencyEscalationSweep(config),
       60000,
     ],
   ];

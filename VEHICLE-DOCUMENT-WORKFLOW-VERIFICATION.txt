@@ -1,0 +1,35 @@
+# TripCRS — Centralized Vehicle Document Workflow Verification Report
+
+## 1. Static Analysis & Production Builds (Executed After Final Code Edit)
+- `npm run lint` (ESLint across monorepo): **PASS** (exit code 0)
+- `npm run typecheck` (`node scripts/ci/typecheck.mjs`): **PASS** (exit code 0)
+- `npm run build -w backend` (`node ../scripts/build-backend.mjs`): **PASS** (exit code 0)
+- `npm run build -w owner` (`tsc --noEmit && vite build`, 1601 modules): **PASS** (exit code 0)
+- `npm run build -w admin` (`tsc -b && vite build`, 1649 modules): **PASS** (exit code 0)
+- `npm run build -w frontend` (`tsc -b && vite build`, 2118 modules): **PASS** (exit code 0)
+
+## 2. Frontend UI Test Suites (`npm test -w owner/admin/frontend`)
+- **Owner Portal (`npm test -w owner`)**: **10 test files passed, 32 / 32 tests passed**
+  - Includes `src/VehicleDocumentWorkflow.test.tsx` (Vehicle Document Requests table, checklist render, Option B WhatsApp assistance CTA & prefilled message).
+  - Preserves all Phase 1, 2, 3, Reliability, Owner API Connections, Scope & Workspace UI tests.
+- **Admin Portal (`npm test -w admin`)**: **11 test files passed, 32 / 32 tests passed**
+  - Includes `src/tests/vehicle-documents.test.tsx` (9 KPI cards, 11 filter tabs, case inspection drawer, Verification Officer approval workflow).
+  - Preserves all Admin, Finance, Settlements, City Catalog, Booking Income, Sandbox Grant, and Workspace tests.
+- **Operator Panel (`npm test -w frontend`)**: **30 test files passed, 102 / 102 tests passed**
+  - Includes `src/tests/vehicle-document-workflow-ui.test.tsx` (verifying Schedule Trip lock banner & disabled submit button when vehicle document compliance is `Documents Pending`), `src/tests/owner-fleet-create.test.tsx`, `src/tests/car-master.test.tsx`, `src/tests/car-trip-master-ui.test.tsx`, `src/tests/trip-setup.test.tsx`, and Booking Counter tests.
+
+## 3. Backend Integration & Regression Suite (`npx -w backend vitest run --fileParallelism=false ...`)
+- **9 test files passed, 94 / 94 tests passed**:
+  - `tests/integration/vehicle-document-workflow.test.ts` (4 tests):
+    1. Operator adds vehicle & registers new owner -> canonical `DOC-XXXXXX` verification case (`Documents Pending`), applicable checklist generated, Owner notified, duplicate registration (`409`) & duplicate owner mobile/email (`409 DUPLICATE_OWNER_IDENTITY`) blocked, trip scheduling blocked (`409 VEHICLE_DOCUMENTS_PENDING`).
+    2. Strict Tenant, Owner & Attachment isolation (cross-owner view & download blocked `403`/`404`, cross-operator status blocked `404`).
+    3. Direct Upload + Draft Save + Submit + Invalid MIME rejection + WhatsApp Assistance (reusing same case) + Separated RBAC (`Document Assistance Executive` vs `Document Verification Officer`) + Maker-Checker enforcement (`403 MAKER_CHECKER_VIOLATION`) + Partial Approval & Rejection (`409 VEHICLE_DOCUMENTS_REJECTED`) + Re-upload preserving `OwnerVehicleDocumentVersion` -> Full Approval & deduplicated Owner + Operator notifications.
+    4. Trip expiry window enforcement (`409 VEHICLE_DOCUMENTS_EXPIRED` when document expires before trip arrival, plus `/open-sales` lock), Renewal keeping prior approved validity while renewal awaits verification, Safety Hold isolation (`409 VEHICLE_SAFETY_HOLD` persists even when docs approved), Expired document flagging future trips with `OperationalIssue` without cancelling confirmed bookings, EV PUC exemption, and safe dry-run/apply legacy backfill migration.
+  - `tests/integration/owner-panel-phase1.test.ts` (4 tests): **PASS**
+  - `tests/integration/owner-panel-phase2.test.ts` (3 tests): **PASS**
+  - `tests/integration/owner-panel-phase3.test.ts` (8 tests): **PASS**
+  - `tests/integration/owner-panel-reliability.test.ts` (38 tests): **PASS**
+  - `tests/integration/owner-connections.test.ts` (18 tests): **PASS**
+  - `tests/integration/car-master.test.ts` (5 tests): **PASS**
+  - `tests/integration/car-trip-master.test.ts` (11 tests): **PASS**
+  - `tests/integration/booking-income-report.test.ts` (3 tests): **PASS**

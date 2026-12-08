@@ -1,0 +1,47 @@
+# TripCRS — Vehicle Document Workflow Deployment & Operations Runbook
+
+## 1. Environment Variables
+Add or verify in production environment (never commit secrets):
+- `ADMIN_ASSISTANCE_WHATSAPP` (optional fallback if not set in Admin Settings DB; e.g. `+919822011223`)
+- Existing storage & mail variables:
+  - `UPLOAD_DIR` (persistent disk directory for `OwnerPrivateAttachment` vault storing PDF/JPG/PNG documents; ensure backups and non-public permissions)
+  - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` (optional; when unset, email outbox deliveries report `Failed`/`Skipped` honestly while `inApp` continues delivering)
+- Existing Admin Settings configuration UI (`Admin -> Vehicle Documents -> Document Rules & WhatsApp Settings`) persists:
+  - `PlatformSettings.documentWorkflow.officialWhatsAppNumber`
+  - `PlatformSettings.documentWorkflow.whatsappDisplayName`
+  - `PlatformSettings.documentWorkflow.enforceMakerChecker` (recommended `true` in production)
+  - `PlatformSettings.documentWorkflow.expiringWarningDays` (default `30`)
+
+## 2. Database Indexes (REQUIRED BEFORE PRODUCTION TRAFFIC)
+Run once against target MongoDB before enabling new routes:
+```powershell
+npm run indexes -w backend
+```
+Creates unique & query indexes for:
+- `VehicleDocumentWorkflowSequence` (`uniq key`)
+- `VehicleDocumentRequirement` (`uniq code`, `{ active: 1, displayOrder: 1 }`)
+- `VehicleDocumentVerificationCase` (`uniq requestCode`, `uniq vehicleId`, status/owner/operator/assignee compound indexes)
+- `VehicleDocumentAssistanceRequest` (`{ verificationCaseId: 1, createdAt: -1 }`)
+- `VehicleDocumentVerificationActivity` (`{ verificationCaseId: 1, createdAt: -1 }`, `{ vehicleId: 1, createdAt: -1 }`)
+- `OwnerVehicleDocument` (`{ verificationCaseId: 1, documentType: 1 }`)
+
+## 3. Legacy Vehicle Backfill Migration
+Inspect vehicles missing verification cases first using dry-run mode:
+```powershell
+npx -w backend tsx src/scripts/backfill-vehicle-document-cases.ts
+```
+Apply safe backfill (`Documents Pending` — never auto-approves unverified legacy vehicles):
+```powershell
+npx -w backend tsx src/scripts/backfill-vehicle-document-cases.ts --apply
+```
+
+## 4. Admin Role Provisioning
+Create separated Admin staff accounts under `Admin -> Admin Users & Roles`:
+1. **Document Assistance Executive** (`platform:documents:assist`): monitors queue, handles WhatsApp correspondence, marks `Documents Received`, uploads documents on behalf of owners. Cannot approve/reject documents.
+2. **Document Verification Officer** (`platform:documents:verify`, `platform:verification:write`): previews attachments, approves/rejects/requests corrections. Enforces Maker-Checker separation against self-uploaded documents.
+3. **Super Admin**: full oversight + configurable checklist requirements & workflow policy settings.
+
+## 5. Rollback & Recovery Notes
+- Background jobs (`owner-compliance-reminders`, `owner-notification-outbox`) run idempotently via `runLeasedJob` with `dedupeKey` / `eventKey` uniqueness.
+- Document replacements/re-uploads/renewals never overwrite historical files: prior versions are snapshotted atomically to `OwnerVehicleDocumentVersion`.
+- If a document expires while future `Scheduled` trips exist, an `OperationalIssue` (`VEHICLE_DOCUMENTS_EXPIRED`) + Operator notification are raised without silently cancelling passenger bookings.

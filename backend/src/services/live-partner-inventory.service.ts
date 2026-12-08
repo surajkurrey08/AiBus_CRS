@@ -1,4 +1,5 @@
 import * as M from "../models/index.js";
+import { partnerVehiclePhotos } from "./vehicle-image-storage.js";
 import { fail } from "../utils/core.js";
 
 export type LiveInventoryQuery = {
@@ -136,14 +137,14 @@ export async function searchLivePartnerInventory(
       operatorId: { $in: operatorIds },
       status: "Active",
     })
-      .select("operatorId make model modelName vehicleCategory")
+      .select("operatorId make model modelName vehicleCategory images")
       .lean(),
     M.Bus.find({
       _id: { $in: candidates.map((trip: any) => trip.busId).filter(Boolean) },
       operatorId: { $in: operatorIds },
       status: "Active",
     })
-      .select("operatorId name type capacity amenities")
+      .select("operatorId name type capacity amenities images")
       .lean(),
   ]);
   const carById = new Map(cars.map((car: any) => [String(car._id), car]));
@@ -167,6 +168,7 @@ export async function searchLivePartnerInventory(
         make: car.make,
         model: car.modelName ?? car.model,
         capacity: trip.bookableCapacity,
+        photos: partnerVehiclePhotos(car),
       };
     } else {
       const bus: any = busById.get(String(trip.busId));
@@ -176,6 +178,7 @@ export async function searchLivePartnerInventory(
         name: bus.name,
         category: bus.type,
         capacity: bus.capacity,
+        photos: partnerVehiclePhotos(bus),
         amenities: trip.amenities ?? bus.amenities ?? [],
       };
     }

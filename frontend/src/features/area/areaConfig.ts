@@ -55,8 +55,6 @@ export const areaColumns: Record<string, [string, string][]> = {
   routes: [
     ["source", "From / Origin"],
     ["destination", "To / Destination"],
-    ["departure", "Departure"],
-    ["arrival", "Arrival"],
     ["durationMinutes", "Duration (mins)"],
     ["distanceKm", "Distance (km)"],
     ["status", "Status"],

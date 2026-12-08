@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { partnerVehiclePhotos } from "./vehicle-image-storage.js";
 import * as M from "../models/index.js";
 import * as P from "../models/public-api.model.js";
 import { publicId, type PartnerIdentity } from "./public-auth.service.js";
@@ -133,7 +134,7 @@ export async function publicTrip(identity: PartnerIdentity, id: string) {
   return {
     id,
     operator: operator!.company,
-    bus: { type: bus.type, amenities: trip.amenities ?? bus.amenities ?? [] },
+    bus: { type: bus.type, amenities: trip.amenities ?? bus.amenities ?? [], photos: partnerVehiclePhotos(bus) },
     route: {
       id: await resourceId("route", String(route._id)),
       from: {

@@ -13,7 +13,6 @@ import {
 import { accessToken, api, subscribeAuth, type Identity } from "./api";
 import { connectBookingRealtime } from "../../frontend/src/utils/booking-realtime";
 import { backgroundRefresh } from "../../frontend/src/utils/background-refresh";
-import { OwnerBookingCounter } from "./OwnerBookingCounter";
 import { BookingRecords } from "../../frontend/src/components/BookingRecords";
 
 interface Overview {
@@ -67,7 +66,7 @@ export function VehicleOwnerPanel({
   const [range, setRange] = useState(filter);
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
-  const [view, setView] = useState<"overview" | "counter" | "history">("overview");
+  const [view, setView] = useState<"overview" | "history">("overview");
   useEffect(() => connectBookingRealtime(accessToken, subscribeAuth), []);
 
   useEffect(() => {
@@ -147,13 +146,6 @@ export function VehicleOwnerPanel({
           <a href="#my-vehicles" onClick={() => setView("overview")}>
             <CarFront size={16} /> My vehicles
           </a>
-          <button
-            type="button"
-            className={view === "counter" ? "is-active" : undefined}
-            onClick={() => setView("counter")}
-          >
-            <Ticket size={16} /> Booking counter
-          </button>
           <a href="#owner-trips" onClick={() => setView("overview")}>
             <CalendarDays size={16} /> Trips &amp; occupancy
           </a>
@@ -170,28 +162,12 @@ export function VehicleOwnerPanel({
         <div className="vehicle-owner-heading">
           <div className="vehicle-owner-heading-copy">
             <h1>
-              {view === "counter" ? "Owner Booking Counter" : view === "history" ? "Booking history" : "Vehicle Owner Dashboard"}
+              {view === "history" ? "Booking history" : "Vehicle Owner Dashboard"}
             </h1>
             <p>{user.name}</p>
           </div>
           <div className="vehicle-owner-heading-actions">
-            {view === "overview" ? (
-              <button
-                type="button"
-                className="btn secondary owner-refresh-btn"
-                onClick={() => setView("counter")}
-              >
-                <Ticket size={16} /> Book seats
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn secondary owner-refresh-btn"
-                onClick={() => setView("overview")}
-              >
-                <LayoutDashboard size={16} /> Back to overview
-              </button>
-            )}
+            {view === "history" && <button type="button" className="btn secondary owner-refresh-btn" onClick={() => setView("overview")}><LayoutDashboard size={16} /> Back to overview</button>}
             <button
               className="btn secondary owner-refresh-btn"
               disabled={loading}
@@ -201,16 +177,12 @@ export function VehicleOwnerPanel({
             </button>
           </div>
         </div>
-        {view === "counter" ? (
-          <OwnerBookingCounter onBooked={() => setRevision((value) => value + 1)} />
-        ) : view === "history" ? (
+        {view === "history" ? (
           <BookingRecords
             initialAllHistory
             load={api}
             path="/owner/booking-records"
             groupedBy="vehicle"
-            cancelPath="/owner/bookings"
-            onCancelled={() => setRevision((value) => value + 1)}
           />
         ) : (
           <>

@@ -1,0 +1,737 @@
+/* Admin Portal clean layout aligned with TripOne Owner design language */
+
+/* 1. Compact & hover-expand rail sidebar (matching TripOne Owner Portal) */
+.platform-admin.ui-workspace {
+  display: grid;
+  grid-template-columns: 228px minmax(0, 1fr);
+  width: 100%;
+  min-height: 100vh;
+}
+
+.platform-admin.ui-workspace.rail-layout {
+  grid-template-columns: 56px minmax(0, 1fr);
+}
+
+.platform-admin.ui-workspace .platform-sidebar {
+  grid-column: 1;
+  grid-row: 1;
+  width: 228px;
+  padding: 12px 10px 12px;
+  gap: 8px;
+  background: #ffffff;
+  border-right: 1px solid #e7dfe1;
+  transition: width 0.16s ease, box-shadow 0.16s ease;
+  z-index: 40;
+}
+
+.platform-admin.ui-workspace .platform-main {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+.platform-admin.ui-workspace.rail-layout:not(.admin-sidebar-collapsed) .platform-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 236px;
+  box-shadow: 12px 0 32px rgba(36, 16, 19, 0.1);
+}
+
+.platform-admin.ui-workspace.admin-sidebar-collapsed .platform-sidebar {
+  width: 56px;
+  padding: 12px 6px;
+  align-items: center;
+}
+
+.platform-admin.ui-workspace .platform-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px 10px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid #f1eaec;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 40px;
+}
+
+.platform-admin.ui-workspace.admin-sidebar-collapsed .platform-brand {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.platform-admin.ui-workspace .admin-rail-toggle {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid #eadfe1;
+  background: #fffafa;
+  color: #3b161c;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.platform-admin.ui-workspace .admin-rail-toggle:hover {
+  background: #fdf2f3;
+  border-color: #d69ca0;
+}
+
+.platform-admin.ui-workspace .platform-crs-logo {
+  width: auto;
+  max-width: 112px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.platform-admin.ui-workspace .platform-sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  width: 100%;
+}
+
+.platform-admin.ui-workspace .admin-nav-group {
+  display: grid;
+  gap: 2px;
+}
+
+.platform-admin.ui-workspace .admin-nav-logout {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid #f1eaec;
+}
+
+.platform-admin.ui-workspace .platform-sidebar nav button {
+  min-height: 36px;
+  padding: 6px 8px;
+  gap: 9px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #4f3a3d;
+  line-height: 1.25;
+  white-space: nowrap;
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.platform-admin.ui-workspace .platform-sidebar nav button.admin-rail-btn {
+  justify-content: center;
+  padding: 6px;
+  min-height: 36px;
+}
+
+.platform-admin.ui-workspace .admin-nav-icon-wrap {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.platform-admin.ui-workspace .admin-nav-group-label {
+  justify-content: space-between;
+  color: #3b2629 !important;
+  font-weight: 650 !important;
+}
+
+.platform-admin.ui-workspace .admin-nav-group-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.platform-admin.ui-workspace .platform-sidebar nav button.admin-nav-child {
+  padding-left: 30px;
+  min-height: 33px;
+  font-size: 12px;
+  font-weight: 550;
+  color: #644d50;
+}
+
+.platform-admin.ui-workspace .platform-sidebar nav button:hover {
+  background: #fdf7f7;
+  color: #241013;
+}
+
+.platform-admin.ui-workspace .platform-sidebar nav button.active {
+  background: #fdf2f3;
+  color: #a41015;
+  font-weight: 700;
+}
+
+.platform-admin.ui-workspace .platform-sidebar nav button.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  background: #a41015;
+  border-radius: 3px;
+}
+
+/* 2. Topbar & Content Framing */
+.platform-admin.ui-workspace .platform-topbar {
+  min-height: 56px;
+  padding: 8px 22px;
+  border-bottom: 1px solid #e7dfe1;
+  background: #ffffff;
+}
+
+.platform-admin.ui-workspace .platform-content {
+  padding: 14px 22px 28px;
+  background: #f6f7f9;
+}
+
+.platform-admin.ui-workspace .page-heading {
+  margin-bottom: 12px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.platform-admin.ui-workspace[data-section="overview"] .page-heading {
+  padding: 12px 16px;
+  border: 1px solid #eadfe1;
+  border-radius: 12px;
+  background: linear-gradient(125deg, #ffffff 0%, #fff8f8 68%, #fdf1f2 100%);
+  box-shadow: 0 2px 10px rgba(59, 22, 28, 0.03);
+}
+
+.platform-admin.ui-workspace .admin-heading-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.platform-admin.ui-workspace .admin-role-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #eadfe1;
+  color: #5a3c40;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.platform-admin.ui-workspace .page-heading h1 {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  margin: 0 0 2px;
+  color: #241013;
+}
+
+.platform-admin.ui-workspace .page-heading p {
+  font-size: 12.5px;
+  color: #6b585b;
+}
+
+.platform-admin.ui-workspace .admin-overview-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.platform-admin.ui-workspace .admin-shortcut-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border: 1px solid #eadfe1;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #241013;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.platform-admin.ui-workspace .admin-shortcut-pill:hover {
+  border-color: #d69ca0;
+  background: #fff9fa;
+  box-shadow: 0 3px 10px rgba(164, 16, 21, 0.07);
+}
+
+.platform-admin.ui-workspace .admin-shortcut-pill > span {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #fdf2f3;
+  color: #a41015;
+  display: inline-grid;
+  place-items: center;
+}
+
+/* 3. Performance & Filters Strip (TripOne Owner style) */
+.platform-admin.ui-workspace .platform-section {
+  gap: 12px;
+}
+
+.platform-admin.ui-workspace .admin-filter-card {
+  background: #ffffff;
+  border: 1px solid #e7dfe1;
+  border-radius: 12px;
+  padding: 11px 14px;
+  display: grid;
+  gap: 9px;
+  box-shadow: 0 2px 8px rgba(36, 16, 19, 0.03);
+}
+
+.platform-admin.ui-workspace .admin-filter-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.platform-admin.ui-workspace .admin-filter-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.platform-admin.ui-workspace .admin-filter-title span {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #a41015;
+}
+
+.platform-admin.ui-workspace .admin-filter-title strong {
+  font-size: 14px;
+  font-weight: 750;
+  color: #200e11;
+}
+
+.platform-admin.ui-workspace .admin-filter-caption {
+  font-size: 11.5px;
+  color: #7c676a;
+}
+
+.platform-admin.ui-workspace .admin-filter-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  width: fit-content;
+  max-width: 100%;
+  background: #f5f2f3;
+  border: 1px solid #e7dfe1;
+  border-radius: 9px;
+  padding: 3px;
+}
+
+.platform-admin.ui-workspace .admin-filter-presets button {
+  min-height: 28px;
+  padding: 4px 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #5b474a;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.platform-admin.ui-workspace .admin-filter-presets button:hover {
+  color: #200e11;
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.platform-admin.ui-workspace .admin-filter-presets button.active {
+  background: #a41015;
+  color: #ffffff;
+}
+
+.platform-admin.ui-workspace .admin-overview-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #f1eaec;
+}
+
+.platform-admin.ui-workspace .admin-overview-filter-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 10px;
+  flex: 1 1 auto;
+}
+
+.platform-admin.ui-workspace .admin-overview-filter-fields label {
+  display: grid;
+  gap: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #6e5a5d;
+  min-width: 140px;
+}
+
+.platform-admin.ui-workspace .admin-overview-filter-fields input,
+.platform-admin.ui-workspace .admin-overview-filter-fields select {
+  min-height: 32px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid #ddd2d4;
+  font-size: 12px;
+  background: #ffffff;
+}
+
+.platform-admin.ui-workspace .admin-overview-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.platform-admin.ui-workspace .admin-overview-filter-actions .btn {
+  min-height: 32px;
+  padding: 5px 11px;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #ddd2d4;
+  background: #ffffff;
+  color: #241013;
+}
+
+.platform-admin.ui-workspace .admin-overview-filter-actions .btn:hover {
+  background: #fff9fa;
+  border-color: #d69ca0;
+}
+
+/* 4. TripOne Owner style KPI Cards */
+.platform-admin.ui-workspace .ot-style-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.platform-admin.ui-workspace .ot-style-kpis > div {
+  background: #ffffff;
+  border: 1px solid #e7dfe1 !important;
+  border-top: 1px solid #e7dfe1 !important;
+  border-radius: 12px;
+  padding: 13px 15px;
+  display: grid;
+  gap: 8px;
+  box-shadow: 0 2px 8px rgba(36, 16, 19, 0.03);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.platform-admin.ui-workspace .ot-style-kpis > div:hover {
+  transform: translateY(-2px);
+  border-color: #d9b5b9 !important;
+  box-shadow: 0 6px 18px rgba(164, 16, 21, 0.08);
+}
+
+.platform-admin.ui-workspace .ot-style-kpis > div.accent {
+  background: linear-gradient(140deg, #431319 0%, #681620 58%, #8f1621 100%);
+  border-color: #431319 !important;
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(67, 19, 25, 0.16);
+}
+
+.platform-admin.ui-workspace .admin-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.platform-admin.ui-workspace .ot-style-kpis span {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6e5a5d;
+}
+
+.platform-admin.ui-workspace .ot-style-kpis > div.accent span {
+  color: #f0ccd0;
+}
+
+.platform-admin.ui-workspace .admin-kpi-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #fdf2f3;
+  color: #a41015;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.platform-admin.ui-workspace .ot-style-kpis > div.accent .admin-kpi-icon {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+}
+
+.platform-admin.ui-workspace .ot-style-kpis strong {
+  font-size: clamp(20px, 1.8vw, 25px);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: #200e11;
+}
+
+.platform-admin.ui-workspace .ot-style-kpis > div.accent strong {
+  color: #ffffff;
+}
+
+/* 5. Bottom Cards & Trends */
+.platform-admin.ui-workspace .panel {
+  border-color: #e7dfe1;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(36, 16, 19, 0.03);
+}
+
+.platform-admin.ui-workspace .panel-heading {
+  padding: 11px 15px;
+  border-bottom: 1px solid #f1eaec;
+}
+
+.platform-admin.ui-workspace .panel-heading h3 {
+  font-size: 13.5px;
+  font-weight: 750;
+  color: #200e11;
+}
+
+.platform-admin.ui-workspace .panel-body {
+  padding: 13px 15px;
+  font-size: 12.5px;
+}
+
+.platform-admin.ui-workspace .platform-scope-note {
+  font-size: 11.5px;
+  color: #7c676a;
+  margin: 0;
+}
+
+.platform-admin.ui-workspace .platform-overview-grid {
+  gap: 12px;
+}
+
+.platform-admin.ui-workspace .platform-overview-grid .panel-body > p {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #faf8f8;
+  border: 1px solid #efe7e8;
+  color: #6b585b;
+  font-size: 12.5px;
+  margin: 0 0 8px;
+}
+
+.platform-admin.ui-workspace .admin-kpi-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.platform-admin.ui-workspace .admin-kpi-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  background: #f5f2f3;
+  color: #4f3a3d;
+}
+
+.platform-admin.ui-workspace .admin-kpi-pill.ok {
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.platform-admin.ui-workspace .admin-kpi-pill.warn {
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.platform-admin.ui-workspace .ot-style-kpis > div.accent .admin-kpi-pill {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.platform-admin.ui-workspace .admin-secondary-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+
+.platform-admin.ui-workspace .admin-secondary-kpi {
+  background: #ffffff;
+  border: 1px solid #e7dfe1;
+  border-radius: 10px;
+  padding: 10px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.platform-admin.ui-workspace .admin-secondary-kpi span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #6e5a5d;
+}
+
+.platform-admin.ui-workspace .admin-secondary-kpi strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: #200e11;
+}
+
+.platform-admin.ui-workspace .admin-empty-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  background: #faf8f8;
+  border: 1px dashed #e2d5d7;
+  color: #6b585b;
+  font-size: 12.5px;
+}
+
+.platform-admin.ui-workspace .admin-empty-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: #ffffff;
+  border: 1px solid #eadfe1;
+  color: #a41015;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.platform-admin.ui-workspace .admin-route-row {
+  display: grid;
+  gap: 4px;
+  padding: 6px 0;
+  border-bottom: 1px solid #f4eef0;
+}
+
+.platform-admin.ui-workspace .admin-route-row:last-child {
+  border-bottom: 0;
+}
+
+.platform-admin.ui-workspace .admin-route-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #200e11;
+}
+
+.platform-admin.ui-workspace .admin-route-row-head strong {
+  color: #a41015;
+  font-size: 12px;
+}
+
+.platform-admin.ui-workspace .admin-activity-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #faf8f8;
+  border: 1px solid #efe7e8;
+  margin-bottom: 7px;
+  font-size: 12.5px;
+  color: #3b2629;
+}
+
+.platform-admin.ui-workspace .admin-activity-row:last-child {
+  margin-bottom: 0;
+}
+
+.platform-admin.ui-workspace .admin-activity-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #a41015;
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+.platform-admin.ui-workspace .platform-overview-grid .panel-body > p:last-child {
+  margin-bottom: 0;
+}
+
+.platform-admin.ui-workspace .admin-overview-trend-bar {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.platform-admin.ui-workspace .admin-overview-trend-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #f3ecee;
+  overflow: hidden;
+}
+
+.platform-admin.ui-workspace .admin-overview-trend-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #a41015;
+}
+
+@media (max-width: 1100px) {
+  .platform-admin.ui-workspace .ot-style-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .platform-admin.ui-workspace {
+    display: block;
+  }
+  .platform-admin.ui-workspace .platform-sidebar {
+    top: 56px;
+    height: calc(100dvh - 56px);
+    width: 240px !important;
+  }
+  .platform-admin.ui-workspace .admin-rail-toggle {
+    display: none;
+  }
+  .platform-admin.ui-workspace .ot-style-kpis {
+    grid-template-columns: 1fr;
+  }
+  .platform-admin.ui-workspace .admin-overview-filter-fields label {
+    flex: 1 1 100%;
+  }
+}

@@ -15,8 +15,16 @@ import {
   Settings,
   LogOut,
   Network,
+  ShieldCheck,
+  Menu,
+  X,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
+import { AdminNavIcon } from "./AdminNavIcons";
 import { logout, type Identity } from "../../api/client";
+import { AdminOwnersPanel } from "../owners/AdminOwnersPanel";
+import { AdminVehicleDocumentsPanel } from "../owners/AdminVehicleDocumentsPanel";
 import { AdminFinanceHub } from "../finance/AdminFinanceHub";
 import { PlatformOverview } from "../platform/PlatformOverview";
 import {
@@ -28,28 +36,55 @@ import { PlatformUsers } from "../platform/PlatformUsers";
 import { PlatformSettings } from "../platform/PlatformSettings";
 import "./platform.css";
 import "../platform/platform.css";
+import "./admin-workspace.css";
+import "../../../../integrations/workspace-ui/workspace.css";
+import "./admin-clean.css";
 const navigation = [
   {
     id: "overview",
     label: "Overview",
+    group: "Overview",
     title: "Admin overview",
     icon: LayoutDashboard,
     permission: "platform:overview:read",
   },
-  { id: "city-catalog", label: "City Master", title: "Central City Master", icon: Building2, permission: "platform:settings:read" },
-  {
-    id: "api-partners", label: "API Partners", title: "API partner management", icon: Network, permission: "platform:partners:read",
-  },
+  { id: "city-catalog", label: "City Master", group: "City Master", title: "Central City Master", icon: Building2, permission: "platform:settings:read" },
   {
     id: "operators",
-    label: "Car Fleet Operators",
-    title: "Car Fleet Operators",
+    label: "Operator",
+    group: "Operator",
+    title: "Operator",
     icon: Building2,
     permission: "platform:operators:read",
   },
   {
+    id: "owners",
+    label: "Vehicle Owners",
+    group: "Owners & Compliance",
+    title: "Vehicle Owners & Settlements",
+    icon: ShieldCheck,
+    permission: "platform:operators:read",
+  },
+  {
+    id: "vehicle-documents",
+    label: "Vehicle Documents",
+    group: "Owners & Compliance",
+    title: "Vehicle Document Management",
+    icon: ClipboardList,
+    permission: "platform:operators:read",
+  },
+  {
+    id: "api-partners",
+    label: "API Partners",
+    group: "Operations & Partners",
+    title: "API partner management",
+    icon: Network,
+    permission: "platform:partners:read",
+  },
+  {
     id: "monitor",
     label: "Cars & Trips",
+    group: "Operations & Partners",
     title: "Car fleet and trip monitoring",
     icon: Car,
     permission: "platform:monitor:read",
@@ -57,6 +92,7 @@ const navigation = [
   {
     id: "agencies",
     label: "Agencies",
+    group: "Operations & Partners",
     title: "Operator agency oversight",
     icon: Users,
     permission: "platform:agencies:read",
@@ -64,6 +100,7 @@ const navigation = [
   {
     id: "bookings",
     label: "Bookings",
+    group: "Bookings",
     title: "Central bookings",
     icon: Ticket,
     permission: "platform:bookings:read",
@@ -71,6 +108,7 @@ const navigation = [
   {
     id: "finance",
     label: "Finance",
+    group: "Finance & Reports",
     title: "Financial oversight",
     icon: Wallet,
     permission: "platform:finance:read",
@@ -78,6 +116,7 @@ const navigation = [
   {
     id: "reports",
     label: "Reports",
+    group: "Finance & Reports",
     title: "Platform reports",
     icon: ChartNoAxesCombined,
     permission: "platform:reports:read",
@@ -85,6 +124,7 @@ const navigation = [
   {
     id: "audit",
     label: "Audit Logs",
+    group: "Admin & Settings",
     title: "Security and audit history",
     icon: ClipboardList,
     permission: "platform:audit:read",
@@ -92,6 +132,7 @@ const navigation = [
   {
     id: "users",
     label: "Admin Users & Roles",
+    group: "Admin & Settings",
     title: "Admin users and roles",
     icon: UserCog,
     permission: "platform:staff:write",
@@ -99,6 +140,7 @@ const navigation = [
   {
     id: "settings",
     label: "Settings",
+    group: "Admin & Settings",
     title: "Platform settings",
     icon: Settings,
     permission: "platform:settings:read",
@@ -106,55 +148,185 @@ const navigation = [
 ];
 export function PlatformScreen({ user }: { user: Identity }) {
   const available = navigation.filter((n) => canPlatform(user, n.permission));
+  const groups = Array.from(new Set(available.map((i) => i.group)));
   const [page, setPage] = useState(available[0]?.id || "");
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [navigationOpen, setNavigationOpen] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const collapsed = !pinned && !hovered && !navigationOpen;
   const active = available.find((n) => n.id === page) || available[0];
+  function toggleGroup(grp: string) {
+    setCollapsedGroups((prev) => ({ [grp]: !(prev[grp] ?? true) }));
+  }
   useEffect(() => {
     document.title = (active?.title || "Access required") + " | AIBUS Admin";
   }, [active?.title]);
+  useEffect(() => {
+    if (!navigationOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setNavigationOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [navigationOpen]);
   return (
-    <div className="platform-admin workspace-crs">
-      <aside className="platform-sidebar">
+    <div className={`platform-admin workspace-crs ui-workspace${navigationOpen ? " navigation-open" : ""}${!pinned ? " rail-layout" : ""}${collapsed ? " admin-sidebar-collapsed" : ""}`} data-section={active?.id || ""}>
+      {navigationOpen && <button className="admin-nav-backdrop" aria-label="Close navigation" onClick={() => setNavigationOpen(false)} />}
+      <aside
+        className="platform-sidebar"
+        id="admin-navigation"
+        onPointerEnter={(e) => { if (e.pointerType !== "touch") setHovered(true); }}
+        onPointerLeave={(e) => { if (e.pointerType !== "touch") { setHovered(false); setCollapsedGroups({}); } }}
+      >
         <div className="platform-brand">
-          <img className="platform-crs-logo" src="/CRS.png" alt="CRS ? Central Reservation System" />
+          <button
+            type="button"
+            className="admin-rail-toggle"
+            aria-label={pinned ? "Collapse navigation" : "Expand navigation"}
+            title={pinned ? "Collapse navigation" : "Expand navigation"}
+            onClick={() => setPinned((v) => !v)}
+          >
+            <Menu size={17} strokeWidth={2.2} />
+          </button>
+          {!collapsed && (
+            <img className="platform-crs-logo" src="/CRS.png" alt="CRS — Central Reservation System" />
+          )}
         </div>
-        <span className="platform-nav-label">CAR ADMIN PANEL</span>
         <nav aria-label="Admin navigation">
-          {available.map((n) => (
+          {groups.map((grp) => {
+            const groupItems = available.filter((i) => i.group === grp);
+            if (groupItems.length === 1) {
+              const item = groupItems[0];
+              const isActive = active?.id === item.id;
+              return (
+                <div key={grp} className="admin-nav-group">
+                  <button
+                    type="button"
+                    aria-label={item.label}
+                    title={item.label}
+                    className={`${collapsed ? "admin-rail-btn " : ""}${isActive ? "active" : ""}`.trim()}
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => { setPage(item.id); setNavigationOpen(false); }}
+                  >
+                    <span className="admin-nav-icon-wrap" aria-hidden="true">
+                      <AdminNavIcon id={item.id} size={collapsed ? 20 : 19} />
+                    </span>
+                    {!collapsed && <span className="admin-nav-text">{item.label}</span>}
+                  </button>
+                </div>
+              );
+            }
+            const activeInGroup = active?.group === grp;
+            const isGroupCollapsed = (collapsedGroups[grp] ?? true) && !collapsed;
+            return (
+              <div key={grp} className="admin-nav-group">
+                <button
+                  type="button"
+                  aria-label={collapsed ? grp : undefined}
+                  title={grp}
+                  aria-expanded={collapsed ? undefined : !isGroupCollapsed}
+                  className={collapsed ? `admin-rail-btn ${activeInGroup ? "active" : ""}`.trim() : "admin-nav-group-label"}
+                  onClick={() => {
+                    if (collapsed) {
+                      setPinned(true);
+                      setCollapsedGroups({ [grp]: false });
+                    } else {
+                      toggleGroup(grp);
+                    }
+                  }}
+                >
+                  <span className="admin-nav-group-heading">
+                    <span className="admin-nav-icon-wrap" aria-hidden="true">
+                      <AdminNavIcon id={grp} size={collapsed ? 20 : 19} />
+                    </span>
+                    {!collapsed && <span>{grp}</span>}
+                  </span>
+                  {!collapsed && (isGroupCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />)}
+                </button>
+                {!collapsed && !isGroupCollapsed && groupItems.map((item) => {
+                  const isActive = active?.id === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`admin-nav-child ${isActive ? "active" : ""}`}
+                      aria-current={isActive ? "page" : undefined}
+                      onClick={() => { setPage(item.id); setNavigationOpen(false); }}
+                    >
+                      <span className="admin-nav-icon-wrap" aria-hidden="true">
+                        <AdminNavIcon id={item.id} size={17} />
+                      </span>
+                      <span className="admin-nav-text">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+          <div className="admin-nav-group admin-nav-logout">
             <button
-              key={n.id}
-              className={active?.id === n.id ? "active" : ""}
-              aria-current={active?.id === n.id ? "page" : undefined}
-              onClick={() => setPage(n.id)}
+              type="button"
+              className={collapsed ? "admin-rail-btn" : undefined}
+              onClick={() => void logout()}
+              title="Logout"
+              aria-label="Logout"
             >
-              <n.icon size={19} />
-              {n.label}
+              <span className="admin-nav-icon-wrap" aria-hidden="true">
+                <AdminNavIcon id="logout" size={19} />
+              </span>
+              {!collapsed && <span className="admin-nav-text">Logout</span>}
             </button>
-          ))}
+          </div>
         </nav>
-        <div className="platform-sidebar-footer">Platform administration</div>
       </aside>
       <div className="platform-main">
         <header className="platform-topbar">
-          <span>Admin / {active?.label || "Access required"}</span>
+          <div className="admin-breadcrumb"><button className="btn admin-nav-toggle" aria-label={navigationOpen ? "Close menu" : "Open menu"} aria-expanded={navigationOpen} aria-controls="admin-navigation" onClick={() => setNavigationOpen(v => !v)}>{navigationOpen ? <X size={20} /> : <Menu size={20} />}</button><span>Workspace</span><ChevronRight size={14} /><strong>{active?.label || "Access required"}</strong></div>
           <div>
-            <span>
-              {user.name} / {user.platformProfile || "Super Admin"}
-            </span>
+            <div className="admin-identity"><span className="admin-avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span><div><strong>{user.name}</strong><small>{user.platformProfile || "Super Admin"}</small></div></div>
             <button className="btn" onClick={() => void logout()}>
               <LogOut size={16} />
               Sign out
             </button>
           </div>
         </header>
-        <main className="platform-content">
+        <main className={`platform-content${active?.id === "overview" ? " admin-overview-page" : ""}`}>
           <div className="page-heading">
-            <div>
-              <h1>{active?.title || "No authorized modules"}</h1>
-              <p>
-                Platform oversight with operator ownership and explicit
-                financial authority.
-              </p>
+            <div className="admin-page-heading-copy">
+              <div className="admin-heading-title-row">
+                <h1>{active?.title || "No authorized modules"}</h1>
+                {active?.id === "overview" && (
+                  <span className="admin-role-pill">{user.platformProfile || "Super Admin"}</span>
+                )}
+              </div>
+              {active?.id !== "overview" && (
+                <p>
+                  {active?.id === "owners" ? "Owner accounts, connected operators and fleet verification." : active?.id === "operators" ? "Onboard operators, review accounts and manage platform access." : active?.id === "finance" ? "Review payments, settlements and financial activity." : "Manage accounts, fleet and daily operations."}
+                </p>
+              )}
             </div>
+            {active?.id === "overview" && (
+              <div className="admin-overview-shortcuts" aria-label="Quick workspace shortcuts">
+                {[
+                  { id: "operators", label: "Manage Operators", navIcon: "operators" },
+                  { id: "owners", label: "Owner Directory", navIcon: "owners" },
+                  { id: "vehicle-documents", label: "Document Queue", navIcon: "vehicle-documents" },
+                ]
+                  .filter((item) => available.some((navItem) => navItem.id === item.id))
+                  .map(({ id, label, navIcon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className="admin-shortcut-pill"
+                      onClick={() => setPage(id)}
+                    >
+                      <span aria-hidden="true"><AdminNavIcon id={navIcon} size={16} /></span>
+                      <strong>{label}</strong>
+                    </button>
+                  ))}
+              </div>
+            )}
           </div>
           {!active ? (
             <p role="alert">
@@ -167,6 +339,10 @@ export function PlatformScreen({ user }: { user: Identity }) {
             <CityCatalog user={user} />
           ) : active.id === "api-partners" ? (
             <ApiPartners user={user} />
+          ) : active.id === "owners" ? (
+            <AdminOwnersPanel user={user} />
+          ) : active.id === "vehicle-documents" ? (
+            <AdminVehicleDocumentsPanel user={user} />
           ) : active.id === "finance" ? (
             <AdminFinanceHub user={user} />
           ) : active.id === "monitor" ? (

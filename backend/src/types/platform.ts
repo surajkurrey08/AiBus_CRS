@@ -6,6 +6,8 @@ export const platformPermissions = [
   "platform:operators:read",
   "platform:operators:write",
   "platform:verification:write",
+  "platform:documents:assist",
+  "platform:documents:verify",
   "platform:monitor:read",
   "platform:agencies:read",
   "platform:bookings:read",
@@ -21,6 +23,8 @@ export const platformProfiles = [
   "Finance Manager",
   "Booking Support",
   "Operator Verification",
+  "Document Assistance Executive",
+  "Document Verification Officer",
   "Audit / Read Only",
 ] as const;
 export const profilePermissions: Record<string, readonly string[]> = {
@@ -28,6 +32,7 @@ export const profilePermissions: Record<string, readonly string[]> = {
     "platform:partners:read",
     "platform:overview:read",
     "platform:operators:read",
+    "platform:documents:assist",
     "platform:monitor:read",
     "platform:agencies:read",
     "platform:reports:read",
@@ -54,6 +59,20 @@ export const profilePermissions: Record<string, readonly string[]> = {
     "platform:operators:read",
     "platform:operators:write",
     "platform:verification:write",
+    "platform:documents:verify",
+    "platform:monitor:read",
+  ],
+  "Document Assistance Executive": [
+    "platform:overview:read",
+    "platform:operators:read",
+    "platform:documents:assist",
+    "platform:monitor:read",
+  ],
+  "Document Verification Officer": [
+    "platform:overview:read",
+    "platform:operators:read",
+    "platform:verification:write",
+    "platform:documents:verify",
     "platform:monitor:read",
   ],
   "Audit / Read Only": platformPermissions.filter(

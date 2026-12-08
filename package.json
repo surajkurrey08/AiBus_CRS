@@ -33,7 +33,9 @@
     "lint": "eslint .",
     "typecheck": "node scripts/ci/typecheck.mjs",
     "check:ci-env": "tsx scripts/ci/check-env.ts",
-    "test:deployment": "node --test scripts/ci/deployment.test.mjs"
+    "test:deployment": "node --test scripts/ci/deployment.test.mjs",
+    "start:suraj": "npm run infra:up"
+
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

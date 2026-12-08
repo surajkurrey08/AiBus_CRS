@@ -2,7 +2,8 @@ import { loadAllRecords } from "../../api/loadAll";
 import { CalendarDays } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client.ts";
-import { DataTable, Overlay } from "../../components/index.ts";
+import { DataTable } from "../../components/index.ts";
+import { PageView as Overlay } from "../../components/ui/PageView";
 import { useWorkspace } from "../../context/WorkspaceContext.tsx";
 import { LayoutEditor } from "../fleet/SeatLayoutEditor";
 import { CrewFields } from "../fleet/components/CrewFields";
@@ -19,21 +20,33 @@ export function TripControls() {
     [doubleFare, setDoubleFare] = useState(""),
     [singleFare, setSingleFare] = useState(""),
     [crewIds, setCrewIds] = useState<string[]>([]),
+    [complianceMap, setComplianceMap] = useState<Record<string, any>>({}),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    loadAllRecords(
-      "/operator/trip-master/services?status=Active",
-      controller.signal,
-    )
-      .then((r) => {
-        if (!controller.signal.aborted) setServices(r);
+    Promise.all([
+      loadAllRecords("/operator/trip-master/services?status=Active", controller.signal),
+      api<any>("/operator/fleet/compliance-status").catch(() => ({ data: { vehicles: [] } })),
+    ])
+      .then(([svcRows, compRes]) => {
+        if (controller.signal.aborted) return;
+        setServices(svcRows);
+        const cMap: Record<string, any> = {};
+        const compVehicles = compRes?.data?.vehicles;
+        if (Array.isArray(compVehicles)) {
+          for (const v of compVehicles) cMap[String(v.vehicleId)] = v;
+        }
+        setComplianceMap(cMap);
       })
       .catch(() => {});
     return () => controller.abort();
   }, [open]);
+  const selectedBusCompliance = bus ? complianceMap[String(bus)] : undefined;
+  const busBlocked = Boolean(
+    !ws.demo && selectedBusCompliance && !selectedBusCompliance.availableForTrip,
+  );
   if (!ws.user.permissions.includes("routes:write")) return null;
   return (
     <>
@@ -254,6 +267,13 @@ export function TripControls() {
                 </>
               )}
               <CrewFields selected={crewIds} onChange={setCrewIds} />
+              {busBlocked && selectedBusCompliance && (
+                <p className="error" role="alert">
+                  Scheduling locked ({selectedBusCompliance.overallDocumentStatus}):{" "}
+                  {(selectedBusCompliance.blockingReasons || []).join(" · ") ||
+                    "Required documents or safety clearances pending."}
+                </p>
+              )}
               {error && (
                 <p className="error" role="alert">
                   {error}
@@ -283,7 +303,7 @@ export function TripControls() {
               >
                 Cancel
               </button>
-              <button className="btn primary" disabled={busy}>
+              <button className="btn primary" disabled={busy || busBlocked}>
                 {busy ? "Scheduling…" : "Schedule trip"}
               </button>
             </div>

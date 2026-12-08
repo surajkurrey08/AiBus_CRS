@@ -1,4 +1,4 @@
-﻿/* Shared CRS theme. Entry loads it for auth; main loads it after workflow styles. */
+/* Shared CRS theme. Entry loads it for auth; main loads it after workflow styles. */
 .workspace-refresh-status {
   position: fixed;
   bottom: 12px;
@@ -40,13 +40,13 @@
   --orange: var(--crs-action);
   --border: var(--crs-line);
   --muted: #526773;
-  font-family: Arial, sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: var(--crs-ink);
   background: var(--crs-canvas);
 }
 .workspace-crs {
   --sidebar: 80px;
-  font-family: Arial, sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 .workspace-crs .sidebar {
   width: var(--sidebar);
@@ -444,7 +444,7 @@
 .drawer {
   border-radius: 8px;
   border-color: var(--crs-line);
-  font-family: Arial, sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 .dialog-head {
   padding: 14px 16px;

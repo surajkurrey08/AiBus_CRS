@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { loadAllRecords } from "../../api/loadAll";
 import { type Row } from "../../data/demo-data.ts";
-import { Overlay } from "../ui/Overlay";
+import { PageView as Overlay } from "../ui/PageView";
 
 export function RecordForm({
   title,

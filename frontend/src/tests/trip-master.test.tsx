@@ -132,7 +132,7 @@ it("converts separate service fares to integer paise and sends selected operatin
       onSaved={onSaved}
     />,
   );
-  const form = within(screen.getByRole("dialog"));
+  const form = within(screen.getByRole("region", { name: /create|edit|add/i }));
   fireEvent.change(form.getByLabelText("Service name"), {
     target: { value: "Night sleeper" },
   });

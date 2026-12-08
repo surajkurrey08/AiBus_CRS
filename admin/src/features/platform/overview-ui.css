@@ -1,0 +1,63 @@
+/* Admin Overview: focused operational dashboard, isolated from admin forms. */
+.platform-app.platform-admin.ui-workspace.ui-workspace .admin-overview-page, .platform-admin.ui-workspace.ui-workspace .admin-overview-page { max-width: 1600px; margin-inline: auto; width: 100%; }
+.platform-admin.ui-workspace.ui-workspace .admin-overview-page > .page-heading { background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 20px 22px; margin-bottom: 18px; box-shadow: none; }
+.platform-admin.ui-workspace.ui-workspace .admin-overview-page .page-heading h1 { font-size: 25px; letter-spacing: -.7px; }
+.platform-admin.ui-workspace.ui-workspace .admin-overview-page .admin-role-pill { background: #f5f7fa; border-color: #e6ebf2; color: #7a879b; font-size: 10px; }
+.platform-admin.ui-workspace.ui-workspace .admin-overview-page .admin-shortcut-pill { border: 1px solid #e4e9f1; padding: 9px 12px; border-radius: 8px; box-shadow: none; background: #fff; font-size: 11px; }
+.platform-admin.ui-workspace.ui-workspace .admin-overview-page .admin-shortcut-pill > span { width: 28px; height: 28px; background: #f6f8fb; border-radius: 7px; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard { display: grid; gap: 18px; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-filter-card { margin: 0; padding: 18px 20px; background: #fff; border-color: #e3e8ef; border-radius: 12px; box-shadow: none; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-filter-card-head { padding-bottom: 14px; margin-bottom: 14px; border-color: #edf0f5; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-filter-title strong { font-size: 14px; font-weight: 650; color: #344258; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-filter-presets { padding: 3px; background: #f3f5f9; border: 1px solid #e7ebf2; border-radius: 8px; gap: 2px; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-filter-presets button { font-size: 11px; padding: 7px 12px; min-height: 32px; border-radius: 6px; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-filter-presets button.active { background: #a41015; color: #fff; box-shadow: 0 2px 4px #83111b15; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-overview-filter-fields { gap: 12px; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-overview-filter-fields label { font-size: 11px; color: #78869a; gap: 6px; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-overview-filter-actions { gap: 8px; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 0; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-kpis > div { display: flex; flex-direction: column; gap: 13px; padding: 20px; min-height: 165px; background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; box-shadow: none; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-kpi-head { gap: 10px; align-items: center; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-kpi-head > span:first-child { font-size: 12px; font-weight: 500; color: #748196; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-kpi-icon { background: #f3f6fa; color: #7d8ba0; width: 34px; height: 34px; border-radius: 9px; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-kpis > div > strong { font-size: 31px; line-height: 1.2; color: #23344b; font-weight: 650; letter-spacing: -.8px; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-kpi-pills { margin-top: auto; gap: 6px; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-kpi-pill { font-size: 10px; padding: 4px 7px; border-radius: 5px; font-weight: 500; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-kpis > div.accent { background: #fff8f8; border-color: #efdadd; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-kpis > div.accent > strong { color: #a41015; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-secondary-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-secondary-kpi { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border: 1px solid #e3e8ef; border-radius: 9px; background: #fff; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-secondary-kpi span { font-size: 11px; color: #78859a; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-secondary-kpi strong { font-size: 19px; color: #34445b; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-scope-note { margin: -6px 0 0; color: #8b97a7; font-size: 11px; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-overview-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .panel { min-width: 0; margin: 0; overflow: hidden; border: 1px solid #e3e8ef; border-radius: 12px; box-shadow: none; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .panel-heading { padding: 17px 20px; border-color: #e8edf3; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .panel-heading h3 { font-size: 14px; font-weight: 650; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .panel-body { padding: 20px; max-height: 340px; overflow-y: auto; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-overview-trend-bar { grid-template-columns: 100px minmax(0, 1fr) 28px; gap: 14px; padding-block: 7px; font-size: 12px; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-overview-trend-track { height: 7px; background: #f0f2f6; border-radius: 6px; overflow: hidden; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-overview-trend-fill { background: #bd5b65; height: 100%; border-radius: inherit; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-route-row { padding: 10px 0 14px; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-route-row-head { font-size: 12px; margin-bottom: 10px; color: #61718a; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-route-row-head strong { font-size: 11px; color: #8290a3; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-activity-row { font-size: 12px; line-height: 1.6; padding: 13px 0; border-bottom: 1px solid #edf0f5; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-empty-box { min-height: 130px; background: #fafbfd; border: 1px dashed #e0e7ef; color: #8794a6; font-size: 12px; border-radius: 9px; }
+@media (max-width: 1100px) { .platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .platform-admin.ui-workspace.ui-workspace .admin-overview-page > .page-heading { padding: 16px; gap: 14px; }
+  .platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-overview-grid { grid-template-columns: minmax(0, 1fr); }
+  .platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-filter-card { padding: 14px; }
+  .overview-dashboard .admin-filter-card-head { flex-wrap: wrap; gap: 12px; }
+  .platform-admin.ui-workspace.ui-workspace .overview-dashboard .admin-filter-presets { flex-wrap: wrap; }
+}
+@media (max-width: 480px) {
+  .platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-kpis { gap: 10px; }
+  .platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-kpis > div { padding: 14px; min-height: 155px; }
+  .platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-kpis > div > strong { font-size: 25px; }
+  .overview-dashboard .admin-kpi-icon { width: 28px; height: 28px; }
+}
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-kpis > div.accent { border-color: #efdadd !important; color: #a41015; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-kpis > div.accent .admin-kpi-head > span { color: #965761; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-kpis > div.accent .admin-kpi-icon { background: #f9e9ec; color: #a41015; }
+.platform-admin.ui-workspace.ui-workspace .overview-dashboard .platform-kpis > div.accent .admin-kpi-pill { background: #f6e8eb; color: #9a5b64; }

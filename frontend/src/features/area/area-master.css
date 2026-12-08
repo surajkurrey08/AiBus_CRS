@@ -83,3 +83,42 @@
     grid-template-columns: 1fr;
   }
 }
+/* Route workspace: scoped to the Route Master navigation and its tables. */
+.app.ui-workspace.ui-workspace .master-section-layout:has(.area-master) { grid-template-columns: 205px minmax(0, 1fr); gap: 20px; }
+.app.ui-workspace.ui-workspace .master-section-layout:has(.area-master) .master-section-nav { background: #fff; padding: 14px 10px; border-color: #e3e8ef; }
+.app.ui-workspace.ui-workspace .master-section-layout:has(.area-master) .master-section-group > p { font-size: 10px; letter-spacing: .09em; margin: 5px 12px 10px; }
+.app.ui-workspace.ui-workspace .master-section-layout:has(.area-master) .master-section-group > button { min-height: 41px; font-size: 12px; padding: 10px 12px; color: #536176; }
+.app.ui-workspace.ui-workspace .master-section-layout:has(.area-master) .master-section-group > button[aria-selected="true"] { color: var(--brand-accent); background: #fff2ec; box-shadow: none; }
+.area-master { min-width: 0; }
+.app.ui-workspace.ui-workspace .area-master .section-heading { margin: 0 0 16px; min-height: 50px; gap: 16px; align-items: center; }
+.area-section-title h3 { margin: 0; font-size: 18px; letter-spacing: -.3px; }
+.area-section-title p { margin: 5px 0 0; color: #718095; font-size: 12px; line-height: 1.5; }
+.app.ui-workspace.ui-workspace .area-master > .panel { overflow: hidden; margin: 0; border-radius: 12px; }
+.app.ui-workspace.ui-workspace .area-master .table-toolbar { padding: 14px 16px; background: #fff; gap: 12px; }
+.app.ui-workspace.ui-workspace .area-master .search { flex: 1; max-width: 360px; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid #dfe5ed; border-radius: 8px; background: #fff; box-shadow: none; }
+.app.ui-workspace.ui-workspace .area-master .search:focus-within { border-color: var(--brand-accent); outline: 2px solid #fff0e9; }
+.app.ui-workspace.ui-workspace .area-master .search input { width: 100%; min-width: 0; min-height: 36px; padding: 0 8px; border: 0; outline: none; background: transparent; box-shadow: none; font-size: 12px; }
+.app.ui-workspace.ui-workspace .area-master .search input:focus { outline: none; box-shadow: none; }
+.app.ui-workspace.ui-workspace .area-master th { background: #f8fafc; font-size: 11px; padding: 13px 16px; }
+.app.ui-workspace.ui-workspace .area-master td { padding: 17px 16px; font-size: 12px; }
+.app.ui-workspace.ui-workspace .area-master tbody tr:nth-child(even) { background: #fcfdfe; }
+.app.ui-workspace.ui-workspace .area-master tbody tr:hover { background: #f8fafc; }
+.app.ui-workspace.ui-workspace .area-master .row-actions { white-space: nowrap; }
+@media (max-width: 950px) {
+  .app.ui-workspace.ui-workspace .master-section-layout:has(.area-master) { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+@media (max-width: 600px) {
+  .app.ui-workspace.ui-workspace .area-master .section-heading { align-items: flex-start; }
+  .area-master .area-actions { width: 100%; }
+  .area-master .area-actions .primary { flex: 1; }
+  .app.ui-workspace.ui-workspace .area-master .table-toolbar { flex-wrap: wrap; }
+  .app.ui-workspace.ui-workspace .area-master .search { max-width: none; flex-basis: 100%; }
+}
+/* Search is one control: remove the global standalone-input decoration. */
+.app.ui-workspace .area-master .search input {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  min-height: 36px !important;
+  padding: 0 8px !important;
+}

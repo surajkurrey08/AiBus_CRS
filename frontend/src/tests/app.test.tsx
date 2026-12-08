@@ -177,7 +177,7 @@ describe("Operator workflows", () => {
     openPage(within(nav).getByRole("link", { name: "Master" }));
     await user.click(screen.getByRole("button", { name: "Vehicle Master" }));
     await user.click(screen.getByRole("button", { name: "Add Vehicle" }));
-    const dialog = screen.getByRole("dialog");
+    const dialog = screen.getByRole("region", { name: "Add New Vehicle" });
     expect(within(dialog).getByText("Add New Vehicle")).toBeTruthy();
     await user.click(
       within(dialog).getByRole("button", { name: "Save Car" }),
@@ -203,6 +203,6 @@ describe("Operator workflows", () => {
     await user.click(
       screen.getAllByRole("button", { name: "Toggle check-in" })[0],
     );
-    expect(screen.queryByText("Checked in")).toBeNull();
+    expect(within(screen.getByRole("table")).queryByText("Checked in")).toBeNull();
   });
 });

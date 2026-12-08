@@ -59,6 +59,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  vi.unstubAllGlobals();
 });
 it("renders real organization data with sandbox indicators and permission-filtered navigation", async () => {
   render(<App />);
@@ -238,4 +239,40 @@ it("masks passwords by default and toggles visibility deliberately", async () =>
   expect(field.getAttribute("type")).toBe("text");
   await userEvent.click(screen.getByRole("button", { name: "Hide password" }));
   expect(field.getAttribute("type")).toBe("password");
+});
+
+it("opens mobile navigation, traps keyboard focus and closes with Escape or page selection", async () => {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  );
+  render(<App />);
+  await screen.findByText("Authorized Company");
+  const ui = userEvent.setup();
+  const menu = screen.getByRole("button", { name: "Open menu" });
+  await ui.click(menu);
+  expect(document.body.style.overflow).toBe("hidden");
+  const navigation = screen.getByRole("navigation", {
+    name: "Partner navigation",
+  });
+  const buttons = navigation.querySelectorAll("button");
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close navigation menu" }));
+  await ui.tab({ shift: true });
+  expect(document.activeElement).toBe(buttons[buttons.length - 1]);
+  await ui.keyboard("{Escape}");
+  expect(document.body.style.overflow).not.toBe("hidden");
+  expect(document.activeElement).toBe(menu);
+  await ui.click(menu);
+  await ui.click(
+    screen.getByRole("button", { name: "API Credentials" }),
+  );
+  expect(
+    screen
+      .getByRole("button", { name: "Open menu" })
+      .getAttribute("aria-expanded"),
+  ).toBe("false");
 });

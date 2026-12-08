@@ -141,8 +141,9 @@ export function authRouter(config: Config, limiter: Limiter) {
     "/login",
     rateLimit(limiter, "login", 10, 900),
     asyncRoute(async (req, res) => {
-      const input = credentials.parse(req.body);
-      const user = await User.findOne({ email: input.email, active: true })
+      const input = (authClient(req) === "owner" ? credentials.extend({ email: z.string().trim().min(3).max(254).transform(v => v.toLowerCase()) }) : credentials).parse(req.body);
+      const loginFilter = authClient(req) === "owner" && !input.email.includes("@") ? { ownerLoginId: input.email, role: "vehicle_owner" } : { email: input.email };
+      const user = await User.findOne({ ...loginFilter, active: true })
         .select("+passwordHash")
         .lean();
       const fallback =
@@ -154,7 +155,9 @@ export function authRouter(config: Config, limiter: Limiter) {
       if (!user || !valid)
         fail(401, "INVALID_CREDENTIALS", "Invalid email or password");
       if (
-        user!.role !== "super_admin" && user!.role !== "partner" &&
+        user!.role !== "super_admin" &&
+        user!.role !== "partner" &&
+        !(user!.role === "vehicle_owner" && !user!.operatorId) &&
         !(await Operator.exists({ _id: user!.operatorId, status: "approved" }))
       )
         fail(
@@ -222,7 +225,9 @@ export function authRouter(config: Config, limiter: Limiter) {
       }).lean();
       if (!user) fail(401, "SESSION_REVOKED", "Session ended");
       if (
-        user!.role !== "super_admin" && user!.role !== "partner" &&
+        user!.role !== "super_admin" &&
+        user!.role !== "partner" &&
+        !(user!.role === "vehicle_owner" && !user!.operatorId) &&
         !(await Operator.exists({ _id: user!.operatorId, status: "approved" }))
       )
         fail(403, "OPERATOR_NOT_APPROVED", "Operator is not approved");

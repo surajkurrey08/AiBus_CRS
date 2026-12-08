@@ -132,7 +132,9 @@ export function AreaMaster({ defaultTab = "cities" }: { defaultTab?: string }) {
           </div>
         )}
         <div className="section-heading">
-          <h3>{areaTabs.find((item) => item.id === tab)?.label}</h3>
+          <div className="area-section-title">
+            <h3>{areaTabs.find((item) => item.id === tab)?.label}</h3>
+          </div>
           <div className="area-actions">
             <button
               className="btn"
@@ -244,7 +246,7 @@ export function AreaMaster({ defaultTab = "cities" }: { defaultTab?: string }) {
                     color: "#166534",
                   }}
                 >
-                  {details.source} → {details.destination} ({details.departure} - {details.arrival})
+                  {details.source} → {details.destination}
                 </div>
                 <dl className="area-details" style={{ padding: 0 }}>
                   <div>

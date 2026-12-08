@@ -1,3 +1,4 @@
+import { TripDatePicker } from "./TripDatePicker";
 import { Armchair, Car, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client.ts";
@@ -9,7 +10,7 @@ import {
 import { useWorkspace } from "../../context/WorkspaceContext.tsx";
 import { money } from "../../data/demo-data.ts";
 import type { Raw } from "../../utils/normalize.ts";
-export function LiveSeats({ date }: { date: string }) {
+export function LiveSeats({ date, onDateChange }: { date: string; onDateChange?: (date: string) => void }) {
   const ws = useWorkspace(),
     [tripId, setTripId] = useState(""),
     [deck, setDeck] = useState("lower"),
@@ -84,12 +85,13 @@ export function LiveSeats({ date }: { date: string }) {
   return (
     <>
       <div className="trip-bar">
+        {onDateChange && <TripDatePicker date={date} onChange={onDateChange} disabled={!!hold} />}
         <label>
           Select trip
           <select
             value={trip?._id || ""}
             onChange={(e) => setTripId(e.target.value)}
-            disabled={!!hold}
+            disabled={!!hold || !trips.length}
           >
             <option value="" disabled>
               Select scheduled trip
@@ -110,7 +112,7 @@ export function LiveSeats({ date }: { date: string }) {
           <Car size={17} />
           {bus
             ? `${bus.registration} · ${bus.type || "4-Passenger Sedan"} · ${bus.capacity} seats`
-            : "No scheduled trips for this date"}
+            : trip ? (trip.carRegistration || "Scheduled service") : "No scheduled trips for this date"}
         </span>
       </div>
       {error && (
@@ -122,9 +124,17 @@ export function LiveSeats({ date }: { date: string }) {
         </div>
       )}
       <div className="seat-page">
-        <SeatMap
+        {!trip ? (
+          <Panel title="Seat inventory">
+            <div className="inventory-empty-state" role="status">
+              <span className="inventory-empty-icon"><Armchair size={28} /></span>
+              <h3>No scheduled trips</h3>
+              <p>Choose another date or schedule a trip to view its seat availability.</p>
+            </div>
+          </Panel>
+        ) : <SeatMap
           vehicleType={trip?.vehicleCategory}
-          title="Berth inventory"
+          title="Seat inventory"
           seats={seats as InventorySeat[]}
           selected={selected}
           heldSeats={hold?.seats}
@@ -147,7 +157,7 @@ export function LiveSeats({ date }: { date: string }) {
                   : [...old, number],
             )
           }
-        />
+        />}
         <Panel title="Selection summary">
           <div className="selection-body">
             <span className="muted">{route?.route || "Choose a trip"}</span>
@@ -171,12 +181,13 @@ export function LiveSeats({ date }: { date: string }) {
               ) : (
                 <div className="empty-selection">
                   <Armchair size={32} />
-                  <p>No berths selected</p>
+                  <p>No seats selected</p>
+                  <small>{trip ? "Select available seats from the layout." : "Choose a scheduled trip to get started."}</small>
                 </div>
               )}
             </div>
             <div className="detail-row">
-              <span>Selected berths</span>
+              <span>Selected seats</span>
               <strong>{selected.length}</strong>
             </div>
             <div className="detail-row">
@@ -271,7 +282,7 @@ export function LiveSeats({ date }: { date: string }) {
                       }
                       onClick={() => void mutate("block")}
                     >
-                      Block selected berths
+                      Block selected seats
                     </button>
                     <button
                       className="btn full"
@@ -286,15 +297,15 @@ export function LiveSeats({ date }: { date: string }) {
                       }
                       onClick={() => void mutate("unblock")}
                     >
-                      Release blocked berths
+                      Release blocked seats
                     </button>
                   </>
                 )}
               </>
             )}
             <p className="seat-hint">
-              Availability is validated atomically by your backend. Payment
-              integration is required before ticket confirmation.
+              Seats are checked again when you place a hold. Confirm payment
+              to complete the booking.
             </p>
           </div>
         </Panel>

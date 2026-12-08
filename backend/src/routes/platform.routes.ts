@@ -1,6 +1,7 @@
 import { strongPassword } from "../validators/account-input.schemas.js";
 import { Router } from "express";
 import { cityCatalogRouter } from "./city-catalog.routes.js";
+import { ownerAdminRouter } from "../modules/owner-panel/routes/owner-admin.routes.js";
 import { z } from "zod";
 import mongoose from "mongoose";
 import type { Config } from "../config/env.js";
@@ -98,6 +99,7 @@ export function platformRouter(config: Config, limiter?: Limiter) {
           : rateLimit(limiter, "platform-privileged", 20, 900)(req, res, next),
     );
   router.use("/city-catalog", cityCatalogRouter());
+  router.use("/owners", ownerAdminRouter(config));
   router.get(
     "/capabilities",
     asyncRoute(async (req, res) => {

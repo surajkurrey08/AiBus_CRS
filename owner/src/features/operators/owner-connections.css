@@ -1,0 +1,237 @@
+.op-content:has(.owner-connect-page) {
+  align-content: start;
+}
+.op-content:has(.owner-connect-page) > .op-page-hero {
+  display: none;
+}
+.owner-connect-page {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+  min-width: 0;
+  width: 100%;
+  max-width: 1160px;
+  margin-inline: auto;
+}
+.owner-connect-page :where(h1, h2, h3, p) {
+  margin: 0;
+}
+.owner-connect-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 6px 0;
+}
+.owner-connect-title h1 {
+  font-size: 27px;
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+  margin: 7px 0;
+  color: #281d20;
+}
+.owner-connect-title p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #806e72;
+}
+.owner-connect-eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  color: #a41015;
+  letter-spacing: 0.12em;
+}
+.owner-connect-title img {
+  width: 170px;
+  height: 80px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.owner-connect-tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid var(--op-border);
+}
+.owner-connect-tabs button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  padding: 12px 14px;
+  color: #84747a;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.owner-connect-tabs button[aria-pressed="true"] {
+  color: #a41015;
+  border-bottom-color: #a41015;
+}
+.owner-api-access.op-card,
+.owner-connect-request.op-card {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  padding: 24px;
+  border-color: #eae2e4;
+  border-radius: 14px;
+  box-shadow: 0 4px 20px #39131804;
+}
+.owner-connect-page h2 {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+}
+.owner-connect-page h3 {
+  font-size: 15px;
+  line-height: 1.4;
+}
+.owner-connect-page p {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #796a6f;
+}
+.owner-api-access-heading,
+.owner-connect-section-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.owner-api-access-symbol {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: #fbecee;
+  color: #a41015;
+  font-size: 24px;
+}
+.owner-api-access-heading small {
+  display: block;
+  color: #8a7a7f;
+  font-size: 11px;
+  margin-top: 4px;
+}
+.owner-connect-setup {
+  display: grid;
+  gap: 6px;
+  padding: 16px 18px;
+  background: #fff8ec;
+  border: 1px solid #f2dfb9;
+  border-left: 3px solid #c28b32;
+  border-radius: 8px;
+}
+.owner-connect-setup strong {
+  font-size: 13px;
+  color: #8a642a;
+}
+.owner-connect-setup p {
+  color: #8a765a;
+  font-size: 12px;
+}
+.owner-connect-setup small {
+  color: #9b8a71;
+  font-size: 11px;
+}
+.owner-connect-page .op-btn {
+  min-height: 40px;
+  font-size: 12px;
+  border-radius: 8px;
+  padding: 9px 14px;
+}
+.owner-connect-page .ow-actions {
+  gap: 10px;
+}
+.owner-connect-page .ow-statement {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 10px;
+}
+.owner-connect-page .op-field {
+  font-size: 12px;
+  gap: 7px;
+}
+.owner-connect-page input,
+.owner-connect-page select,
+.owner-connect-page textarea {
+  font: inherit;
+  font-size: 13px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 10px 12px;
+  border: 1px solid var(--op-border);
+  border-radius: 8px;
+  background: white;
+}
+.owner-connect-page textarea {
+  resize: vertical;
+  min-height: 78px;
+}
+.owner-connect-page input[type="checkbox"] {
+  min-height: 0;
+  padding: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: #a41015;
+}
+.owner-connect-search {
+  align-items: end;
+  flex-wrap: wrap;
+}
+.owner-connect-search label {
+  flex: 1;
+  max-width: 380px;
+}
+.owner-connect-request > .op-btn.primary {
+  justify-self: start;
+}
+.owner-connect-request fieldset {
+  padding: 14px;
+  border-color: var(--op-border);
+}
+.owner-connect-request legend {
+  color: #66545b;
+  font-size: 12px;
+  font-weight: 700;
+  padding-inline: 5px;
+}
+.owner-connect-page .op-alert {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 12px;
+}
+@media (max-width: 650px) {
+  .owner-connect-title img {
+    width: 90px;
+    height: 65px;
+  }
+  .owner-connect-title {
+    gap: 10px;
+  }
+  .owner-connect-title h1 {
+    font-size: 22px;
+  }
+  .owner-connect-title p {
+    font-size: 12px;
+  }
+  .owner-connect-tabs button {
+    padding: 10px 8px;
+    font-size: 11px;
+  }
+  .owner-api-access.op-card,
+  .owner-connect-request.op-card {
+    padding: 18px;
+    gap: 15px;
+  }
+  .owner-connect-search label {
+    max-width: none;
+    width: 100%;
+    flex-basis: 100%;
+  }
+}

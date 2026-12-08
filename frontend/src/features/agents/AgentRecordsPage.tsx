@@ -5,6 +5,7 @@ import { BookingRecords } from "../../components/BookingRecords";
 import { BookingAllowance } from "./BookingAllowance";
 import { Panel } from "../../components";
 import type { ReactNode } from "react";
+import "./agents-workspace.css";
 
 type Agent = {
   id: string;
@@ -122,11 +123,13 @@ export function formatCommissionRule(
 
 export function AgentRecordsPage({
   staff = [],
+  title = "Agents",
   action,
   refreshKey = 0,
   onEditCommission,
 }: {
   staff?: AgentStaffMember[];
+  title?: string;
   action?: ReactNode;
   refreshKey?: number;
   onEditCommission?: (agent: {
@@ -274,9 +277,10 @@ export function AgentRecordsPage({
   if (selection) {
     return (
       <Panel
+        className="agent-records-workspace agent-details-workspace"
         title={selection.agencyName}
         aside={
-          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <div className="agent-workspace-actions">
             <button
               type="button"
               className="btn secondary"
@@ -355,31 +359,27 @@ export function AgentRecordsPage({
     }),
   ];
 
+  // The summary also includes booking staff absent from a limited staff lookup.
+  for (const row of summary?.agents || []) {
+    if (row.kind !== "staff" || directoryRows.some((item) => item.key === "staff:" + row.id)) continue;
+    directoryRows.push({
+      key: "staff:" + row.id,
+      selection: { id: row.id, agencyName: row.name, status: row.status, staff: true },
+      name: row.name,
+      email: row.email,
+      kindLabel: "Booking agent",
+      status: row.status,
+      commissionType: row.commissionType || "Percent",
+      commissionRate: row.commissionRate ?? 0,
+      stats: row,
+    });
+  }
   const totals = summary?.totals;
 
   return (
     <Panel
-      title={agents ? `Agents (${total + bookingStaff.length})` : "Agents"}
-      aside={
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className="btn secondary"
-            disabled={exporting}
-            onClick={() => void handleExportAgentExcel()}
-          >
-            <FileSpreadsheet size={15} aria-hidden="true" />
-            {exporting ? "Exporting…" : "Excel (.xlsx)"}
-          </button>
-          {action}
-        </div>
-      }
-    >
-      <div className="booking-records">
-        <p>
-          Track agent-wise bookings, total ticket amount, commission cut, and
-          net amount receivable. Select any agent to view ticket details.
-        </p>
+      beforeHeading={
+      <div className="booking-records agent-top-filters">
 
         <form
           onSubmit={(event) => {
@@ -422,6 +422,26 @@ export function AgentRecordsPage({
             </button>
           )}
         </form>
+      </div>
+      }
+      className={`agent-records-workspace${title === "Agent records" ? " agent-report-page" : ""}`}
+      title={agents ? `${title} (${totals?.totalAgents ?? total + bookingStaff.length})` : title}
+      aside={
+        <div className="agent-workspace-actions">
+          <button
+            type="button"
+            className="btn secondary"
+            disabled={exporting}
+            onClick={() => void handleExportAgentExcel()}
+          >
+            <FileSpreadsheet size={15} aria-hidden="true" />
+            {exporting ? "Exporting…" : "Excel (.xlsx)"}
+          </button>
+          {action}
+        </div>
+      }
+    >
+      <div className="booking-records">
 
         {totals && (
           <div

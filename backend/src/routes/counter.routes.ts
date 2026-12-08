@@ -6,6 +6,7 @@ import {
 } from "../services/counter-search.service.js";
 import { Router, type Request } from "express";
 import type { Config } from "../config/env.js";
+import { assertVehicleDocumentAndSafetyForScheduling } from "../modules/owner-panel/services/vehicle-doc-compliance.service.js";
 import { razorpayEnabled } from "../integrations/razorpay.js";
 import mongoose from "mongoose";
 import { z } from "zod";
@@ -288,6 +289,13 @@ export function counterRouter(config: Config) {
         const vehicle = await M.Car.updateOne({ _id: trip.carId, ...owner, status: "Active" },
           { $inc: { schedulingRevision: 1 } }, { session });
         if (!vehicle.matchedCount) return fail(409, "INACTIVE_RESOURCE", "The assigned vehicle is unavailable");
+        const carDoc = await M.Car.findById(trip.carId).session(session).lean();
+        if (carDoc) {
+          await assertVehicleDocumentAndSafetyForScheduling(carDoc, session, {
+            departureAt: departure,
+            arrivalAt: arrival,
+          });
+        }
         if (await M.Booking.exists({ ...owner, tripId }).session(session) ||
             (trip.seats as { state: string }[]).some((seat) => seat.state === "held" || seat.state === "booked"))
           return fail(409, "TRIP_HAS_RESERVATIONS", "This departure has bookings or holds and cannot be rescheduled here");
@@ -300,10 +308,17 @@ export function counterRouter(config: Config) {
           ],
         }).session(session))
           return fail(409, "CAR_SCHEDULE_CONFLICT", "The vehicle has an overlapping departure");
+        const stopTimes: any = {};
+        const shift = +departure - +new Date(trip.departureAt as any);
+        for (const side of ["boarding", "dropping"] as const) if (Array.isArray(trip[side])) stopTimes[side] = trip[side].map((point: any) => {
+          const at = new Date(+new Date(point.scheduledAt) + shift);
+          if (!Number.isFinite(+at) || at < departure || at > arrival) fail(400, "INVALID_STOP_TIME", "Adjusted stop timings fall outside the new trip duration");
+          return {...(point.toObject ? point.toObject() : point), scheduledAt:at, time:new Date(+at+330*60000).toISOString().slice(11,16)};
+        });
         const updated = await M.Trip.findOneAndUpdate({
           _id: tripId, ...owner, __v: expectedVersion,
           departureAt: { $gt: new Date() }, status: "Scheduled",
-        }, { $set: { departureAt: departure, arrivalAt: arrival, estimatedArrivalAt: arrival }, $inc: { __v: 1 } },
+        }, { $set: { departureAt: departure, arrivalAt: arrival, estimatedArrivalAt: arrival, ...stopTimes }, $inc: { __v: 1 } },
         { new: true, session });
         if (!updated) return fail(409, "TRIP_CHANGED", "Refresh the trip and try again");
         await record(req, "trip.schedule.update", tripId, session);

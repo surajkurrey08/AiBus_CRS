@@ -159,11 +159,7 @@ export function FinanceWorkspace() {
         }
       >
         <div className="panel-body">
-          <p>
-            Prepaid funds, reserved balances and operator-approved credit are
-            separate. Commission is not transferred into spendable funds.
-          </p>
-          <p role="status">
+          <p className="finance-funding-status" role="status">
             {policy?.testModeAvailable
               ? "Isolated test funding available after policy approval. No live funding."
               : "Live funding is disabled. Test funding is not enabled on this server."}

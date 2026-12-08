@@ -43,6 +43,11 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
       SMTP_PASSWORD: z.string().optional(),
       MAIL_FROM: z.string().email().default("no-reply@aibus.example"),
       UPLOAD_DIR: z.string().default("./var/uploads"),
+      DOCUMENT_OCR_API_KEY: z.string().optional(),
+      VEHICLE_IMAGE_STORAGE: z.enum(["local", "cloudinary"]).default("cloudinary"),
+      CLOUDINARY_CLOUD_NAME: z.string().regex(/^[a-zA-Z0-9_-]+$/).optional(),
+      CLOUDINARY_API_KEY: z.string().optional(),
+      CLOUDINARY_API_SECRET: z.string().optional(),
       PUBLIC_API_SANDBOX: z
         .enum(["true", "false"])
         .default("false")
@@ -74,6 +79,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
       RAZORPAY_KEY_ID: z.string().optional(),
       RAZORPAY_KEY_SECRET: z.string().optional(),
       RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+      ADMIN_ASSISTANCE_WHATSAPP: z.string().trim().max(32).optional(),
       FINANCE_TEST_MODE: z
         .enum(["true", "false"])
         .default("false")

@@ -63,7 +63,7 @@ it("creates a reusable 2+1 chart from the Bus Master page with correct seat posi
   );
   await user.click(create);
   const dialog = within(
-    screen.getByRole("dialog", { name: "Create seat charts" }),
+    screen.getByRole("region", { name: "Create seat charts" }),
   );
   await user.type(dialog.getByLabelText("Chart name"), "Three seat sleeper");
   await user.clear(dialog.getByLabelText("Seat capacity"));

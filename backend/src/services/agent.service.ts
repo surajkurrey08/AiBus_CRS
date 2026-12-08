@@ -1,3 +1,4 @@
+import { effectiveOwnerPermissions } from "../modules/owner-panel/services/owner-team-permissions.js";
 import { partnerRolePermissions } from "../types/partner-portal.js";
 import { platformIdentity } from "../types/platform.js";
 import mongoose from "mongoose";
@@ -15,17 +16,52 @@ import { effectiveBookingCommissionPaise } from "./commission.service.js";
 
 export async function identityFor(
   user: any,
-): Promise<Pick<Principal, "role" | "permissions" | "agentId"> & { platformProfile?: string; partnerId?: string; partnerRole?: string }> {
+): Promise<
+  Pick<Principal, "role" | "permissions" | "agentId" | "ownerProfileId" | "ownerPermissions"> & {
+    platformProfile?: string;
+    partnerId?: string;
+    partnerRole?: string;
+  }
+> {
   if (user.role === "partner") {
     const partner = user.partnerId && !user.operatorId && !user.salesPartnerId && await M.ApiPartner.findOne({ _id: user.partnerId, status: "Active", onboardingStatus: "Approved" }).lean();
     if (!partner || !partnerRolePermissions[user.partnerRole]) fail(403, "PARTNER_NOT_APPROVED", "Partner access is pending approval or suspended");
     return { role: "partner", partnerId: String(partner._id), partnerRole: user.partnerRole, permissions: partnerRolePermissions[user.partnerRole] as any };
   }
   if (user.role === "vehicle_owner") {
+    const profile: any = user.ownerProfileId
+      ? await M.OwnerProfile.findOne({ _id: user.ownerProfileId }).lean()
+      : user.fleetOwnerId
+        ? await M.OwnerProfile.findOne({ legacyFleetOwnerIds: user.fleetOwnerId }).lean()
+        : null;
+    if (profile) {
+      if (profile.status !== "Active" || profile.verificationStatus !== "Verified") {
+        fail(403, "OWNER_INACTIVE", "Your vehicle owner account is pending verification or inactive");
+      }
+      if (user.operatorId && user.fleetOwnerId) {
+        const legacyActive = await M.FleetOwner.exists({
+          _id: user.fleetOwnerId,
+          operatorId: user.operatorId,
+          status: "Active",
+        });
+        if (!legacyActive) fail(403, "OWNER_INACTIVE", "Your vehicle owner access is unavailable");
+      }
+      const ownerPermissions = effectiveOwnerPermissions(user, profile);
+      return {
+        role: "vehicle_owner",
+        permissions: [],
+        ownerProfileId: String(profile._id),
+        ownerPermissions,
+      };
+    }
     if (!user.operatorId || !user.fleetOwnerId || !await M.FleetOwner.exists({
       _id: user.fleetOwnerId, operatorId: user.operatorId, status: "Active",
     })) fail(403, "OWNER_INACTIVE", "Your vehicle owner access is unavailable");
-    return { role: "vehicle_owner", permissions: [] };
+    return {
+      role: "vehicle_owner",
+      permissions: [],
+      ownerPermissions: (Array.isArray(user.ownerPermissions) ? user.ownerPermissions : M.defaultOwnerPermissions) as string[],
+    };
   }
   if (user.role !== "agent" && !user.salesPartnerId)
     return {

@@ -25,11 +25,29 @@ export function errorHandler(
   } else if ((error as { code?: number })?.code === 11000) {
     status = 409;
     code = "DUPLICATE_RECORD";
-    message = "A record with this identifier already exists";
+    const dupErr = error as {
+      keyPattern?: Record<string, unknown>;
+      keyValue?: Record<string, unknown>;
+    };
+    const fields = Object.keys(dupErr?.keyPattern || dupErr?.keyValue || {});
+    logger.warn({ requestId: req.requestId, code, fields }, "Duplicate key conflict");
+    message = fields.length
+      ? `A record with this ${fields.join(" / ")} already exists`
+      : "A record with this identifier already exists";
   } else if ((error as { name?: string })?.name === "CastError") {
     status = 400;
     code = "INVALID_ID";
     message = "Invalid record identifier";
+  } else if ((error as { name?: string })?.name === "ValidationError") {
+    status = 400;
+    code = "VALIDATION_ERROR";
+    const errors = (error as { errors?: Record<string, { message?: string }> })?.errors;
+    const details = errors
+      ? Object.entries(errors)
+          .map(([field, err]) => `${field}: ${err?.message || "Invalid value"}`)
+          .join("; ")
+      : "";
+    message = details || "Validation failed";
   } else if ((error as { type?: string })?.type === "entity.parse.failed") {
     status = 400;
     code = "INVALID_JSON";
@@ -44,13 +62,14 @@ export function errorHandler(
     message = "Image exceeds 5 MB limit";
   }
   if (status >= 500) {
-    const details = error as { name?: string; message?: string };
+    const details = error as { name?: string; message?: string; stack?: string };
     logger.error(
       {
         requestId: req.requestId,
         code,
         errorName: details?.name,
         errorMessage: details?.message,
+        errorStack: details?.stack,
       },
       "Request failed",
     );

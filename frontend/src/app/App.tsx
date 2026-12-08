@@ -1,3 +1,4 @@
+import "./compact-page-header.css";
 import { MasterHub } from "../features/masters/MasterHub";
 import { FinanceHub } from "../features/finance/FinanceHub";
 import {
@@ -91,6 +92,7 @@ import { AreaMaster } from "../features/area/AreaMaster";
 import "../styles/base.css";
 import "../styles/theme.css";
 import "../styles/agent-owner-ui.css";
+import "../../../integrations/workspace-ui/workspace.css";
 import { normalize } from "../utils/normalize.ts";
 import {
   canOpenWorkspacePage,
@@ -144,7 +146,7 @@ const navCaptions = [
 ];
 const descriptions = [
   "Your car operator records, departures and recorded ticket sales.",
-  "Manage your 4-seater and 7-seater cars and keep your fleet ready for every journey.",
+  "Manage vehicle details, seating capacity, ownership and document readiness.",
   "Connect cities. Keep every departure on schedule.",
   "Scheduled One-Way and Round-Trip car trip operations and seat inventory.",
   "Design and customize 4-passenger and 7-passenger top-down car seat charts.",
@@ -186,7 +188,7 @@ function Dashboard() {
     (target !== 7 || permitted("manifest:read")) &&
     (![9, 10].includes(target) || permitted("finance:read"));
   const readPage = () => {
-    const target = pagePaths.indexOf(window.location.hash.slice(1));
+    const target = pagePaths.indexOf(window.location.hash.slice(1).split("?")[0]);
     return target >= 0 && target !== 14 && canOpenPage(target) ? target : 0;
   };
   const routeNames = ws.records.routes.map((r) => r.route);
@@ -225,6 +227,7 @@ function Dashboard() {
     ),
     [reportFrom, setReportFrom] = useState("2026-11-01"),
     [chartPeriod, setChartPeriod] = useState("This month"),
+    [chartMode, setChartMode] = useState<"area" | "bar">("area"),
     [settingsTab, setSettingsTab] = useState("Company profile"),
     [trip, setTrip] = useState(routeNames[0]);
   const profile = ws.demo
@@ -358,7 +361,7 @@ function Dashboard() {
     .reduce((sum, b) => sum + Number(b.fare || 0), 0);
   return (
     <div
-      className={`app workspace-crs ${agentWorkspace ? "agent-owner-page" : ""} ${collapsed || standalone ? "sidebar-collapsed" : ""} ${page === 6 ? "is-booking-counter" : ""}`}
+      className={`app workspace-crs ${!agentWorkspace && page !== 6 ? "ui-workspace" : ""} ${agentWorkspace ? "agent-owner-page" : ""} ${collapsed || standalone ? "sidebar-collapsed" : ""} ${page === 6 ? "is-booking-counter" : ""}`}
     >
       {agentWorkspace ? (
         <header className="agent-owner-header">
@@ -686,7 +689,7 @@ function Dashboard() {
           )}
         </header>
         )}
-        <main className={agentWorkspace ? "agent-owner-main" : standalone && page === 4 ? "standalone-layouts" : standalone && page === 15 ? "standalone-masters" : undefined}>
+        <main data-compact-header={!agentWorkspace && [1, 2, 3, 5, 7, 8, 9, 10, 11, 12, 13, 15].includes(page) ? "true" : undefined} data-master-compact={!agentWorkspace && [1, 2, 3, 15].includes(page) ? "true" : undefined} className={agentWorkspace ? "agent-owner-main" : standalone && page === 4 ? "standalone-layouts" : standalone && page === 15 ? "standalone-masters" : undefined}>
           {agentWorkspace ? (
             <div className="agent-owner-hero">
               <div className="agent-owner-hero-copy">
@@ -761,7 +764,7 @@ function Dashboard() {
               </p>
             </div>
             <div className="heading-actions">
-              {[0, 2, 3, 5, 9].includes(page) && (
+              {[0, 2, 3].includes(page) && (
                 <label className="date-control">
                   <CalendarDays size={16} />
                   <input
@@ -777,24 +780,10 @@ function Dashboard() {
                   <Plus size={16} />
                   New booking
                 </button>
-              ) : page === 9 ? (
-                <button
-                  className="btn primary"
-                  onClick={async () => {
-                    try {
-                      await downloadRevenue(reportFrom, date);
-                    } catch (e) {
-                      notify((e as Error).message);
-                    }
-                  }}
-                >
-                  <Download size={16} />
-                  Export report
-                </button>
               ) : null}
             </div>
           </div>
-          <div className="demo-strip">
+          {(ws.demo || ![1, 2, 3, 5, 7, 8, 9, 10, 11, 12, 13, 15].includes(page)) && <div className="demo-strip">
             <span className="demo-dot" />
             {ws.demo
               ? "Demo workspace"
@@ -807,7 +796,7 @@ function Dashboard() {
                 : "Connected to operator API"}
             </span>
             <span className="today-pill">{date}</span>
-          </div>
+          </div>}
             </>
           )}
           {page === 0 && !ws.demo && ws.user.role === "agent" && (
@@ -943,16 +932,36 @@ function Dashboard() {
                   <Panel
                     title="Revenue overview"
                     aside={
-                      <div className="segmented">
-                        {["This week", "This month"].map((p) => (
-                          <button
-                            key={p}
-                            onClick={() => setChartPeriod(p)}
-                            className={chartPeriod === p ? "selected" : ""}
-                          >
-                            {p}
-                          </button>
-                        ))}
+                      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                        <div className="segmented" role="group" aria-label="Chart type">
+                          {(
+                            [
+                              ["area", "Area"],
+                              ["bar", "Bar"],
+                            ] as const
+                          ).map(([mode, label]) => (
+                            <button
+                              key={mode}
+                              type="button"
+                              onClick={() => setChartMode(mode)}
+                              className={chartMode === mode ? "selected" : ""}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="segmented" role="group" aria-label="Chart period">
+                          {["This week", "This month"].map((p) => (
+                            <button
+                              key={p}
+                              type="button"
+                              onClick={() => setChartPeriod(p)}
+                              className={chartPeriod === p ? "selected" : ""}
+                            >
+                              {p}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     }
                   >
@@ -980,6 +989,8 @@ function Dashboard() {
                     </div>
                     <RevenueChart
                       weekly={chartPeriod === "This week"}
+                      endDate={date}
+                      chartType={chartMode}
                       points={(summary.dailyRevenue || []).map(
                         (r: Record<string, any>) => ({
                           day: r._id,
@@ -1013,6 +1024,9 @@ function Dashboard() {
                       <span>OCCUPANCY</span>
                       <span>REVENUE</span>
                     </div>
+                    {routeNames.length === 0 && (
+                      <p className="empty">No active routes yet. Add routes to see occupancy performance.</p>
+                    )}
                     {routeNames.slice(0, 3).map((r, i) => (
                       <div className="performance-row" key={r}>
                         <div>
@@ -1182,16 +1196,16 @@ function Dashboard() {
           {page === 3 && <CarTripMaster />}
           {page === 4 && <VehicleLayoutEditor />}
           {page === 5 && (
-            <SeatInventory routes={routes} date={date} notify={notify} />
+            <SeatInventory routes={routes} date={date} onDateChange={setDate} notify={notify} />
           )}
           {page === 6 && <BookingCounter navigationGuard={counterGuard} />}
           {page === 7 && <LiveManifest date={date} initialRoute={trip} />}
           {page === 8 && <AgentsPage />}
-          {page === 9 && permitted("finance:read") && <FinanceHub />}
+          {page === 9 && permitted("finance:read") && <FinanceHub date={date} onDateChange={setDate} onExport={async () => { try { await downloadRevenue(reportFrom, date); } catch (e) { notify((e as Error).message); } }} />}
           {page === 10 && (
             <>
               {!ws.demo && permitted("finance:read") && (
-                <div className="crs-report-subnav" role="tablist" aria-label="Operator report modules" style={{ marginBottom: "14px" }}>
+                <div className="crs-report-subnav" role="tablist" aria-label="Operator report modules">
                   <button
                     type="button"
                     role="tab"
@@ -1261,6 +1275,7 @@ function Dashboard() {
                 <Panel title="Ticket sales & revenue">
                   <RevenueChart
                     weekly={chartPeriod === "This week"}
+                    endDate={date}
                     points={reportPoints}
                   />
                 </Panel>
@@ -1313,7 +1328,7 @@ function Dashboard() {
           {page === 11 && <LiveSettings />}
           {page === 12 && canManageOwners && <VehicleOwnersPage onOpenVehicles={() => navigate(1)} />}
           {page === 13 && canViewAgentRecords && (
-            <AgentRecordsPage staff={ws.raw.staff} />
+            <AgentRecordsPage title="Agent records" staff={ws.raw.staff} />
           )}
           {page === 14 && <CarTripMaster />}
           {page === 15 && <MasterHub onOpen={navigate} />}

@@ -1,0 +1,1013 @@
+import { DocumentScanReview } from "../../../../integrations/owner-connections/DocumentScanReview";
+import { useEffect, useState } from "react";
+import { ownerPanelApi } from "../../api";
+
+function caseBadgeTone(status: string) {
+  if (["Documents Approved", "Valid"].includes(status)) return "success";
+  if (
+    [
+      "Pending Verification",
+      "Assistance Requested",
+      "Documents Received",
+      "Documents Expiring Soon",
+      "Expiring Soon",
+    ].includes(status)
+  ) {
+    return "warn";
+  }
+  if (status === "Not Applicable" || status === "Draft") return "neutral";
+  return "danger";
+}
+
+function formatDateTime(value?: string | null) {
+  if (!value) return "—";
+  try {
+    return new Date(value).toLocaleString("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  } catch {
+    return String(value);
+  }
+}
+
+export function VehicleDocumentRequestsPage() {
+  const [reviewFiles, setReviewFiles] = useState<File[]>([]);
+  const [reviewScan, setReviewScan] = useState<any>(null);
+  const [reviewed, setReviewed] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [cases, setCases] = useState<any[]>([]);
+  const [summary, setSummary] = useState<any>({});
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<any | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+
+  // Active document upload/edit state
+  const [editingDoc, setEditingDoc] = useState<any | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [docForm, setDocForm] = useState({
+    documentNumber: "",
+    issuingAuthority: "",
+    issueDate: "",
+    expiryDate: "",
+    attachmentId: "" as string | null,
+    backAttachmentId: "" as string | null,
+    notes: "",
+    saveAsDraft: false,
+  });
+
+  // Assistance modal/panel state
+  const [assistOpen, setAssistOpen] = useState(false);
+  const [assistNotes, setAssistNotes] = useState("");
+  const [assistPhone, setAssistPhone] = useState("");
+
+  // Authenticated Preview modal
+  const [preview, setPreview] = useState<{
+    title: string;
+    url: string;
+    mimeType: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setReviewed(false);
+  }, [
+    docForm.documentNumber,
+    docForm.expiryDate,
+    docForm.issueDate,
+    docForm.issuingAuthority,
+    docForm.attachmentId,
+    docForm.backAttachmentId,
+  ]);
+  async function loadAll(keepCaseId?: string) {
+    setError("");
+    setLoading(true);
+    try {
+      const res = await ownerPanelApi.documentRequests();
+      const items = res.data?.items || [];
+      setCases(items);
+      setSummary(res.data?.summary || {});
+      const targetId = keepCaseId || selectedId || items[0]?.id || null;
+      if (targetId) {
+        setSelectedId(targetId);
+        const det = await ownerPanelApi.documentRequestDetail(targetId);
+        setDetail(det.data);
+      } else {
+        setDetail(null);
+      }
+    } catch (e: any) {
+      setError(e?.message || "Failed to load Vehicle Document Requests");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function selectCase(caseId: string) {
+    if (scanning || busy) return;
+    setSelectedId(caseId);
+    setEditingDoc(null);
+    setAssistOpen(false);
+    setError("");
+    try {
+      const det = await ownerPanelApi.documentRequestDetail(caseId);
+      setDetail(det.data);
+    } catch (e: any) {
+      setError(e?.message || "Failed to load verification case detail");
+    }
+  }
+
+  useEffect(() => {
+    void loadAll();
+  }, []);
+
+  function openEditorForDoc(item: any) {
+    if (scanning) return;
+    setEditingDoc(item);
+    setReviewFiles([]);
+    setReviewScan(item.attachment?.scanReview || null);
+    setReviewed(false);
+    setUploadProgress(0);
+    setDocForm({
+      documentNumber: item.documentNumber || "",
+      issuingAuthority: item.issuingAuthority || "",
+      issueDate: item.issueDate || "",
+      expiryDate: item.expiryDate || "",
+      attachmentId: item.attachmentId || null,
+      backAttachmentId: item.backAttachmentId || null,
+      notes: item.notes || "",
+      saveAsDraft: false,
+    });
+  }
+
+  async function handleFileSelect(
+    e: React.ChangeEvent<HTMLInputElement>,
+    side: "front" | "back",
+  ) {
+    const file = e.target.files?.[0];
+    if (!file || !detail?.vehicleId || scanning || busy) return;
+    setScanning(true);
+    setReviewed(false);
+    setError("");
+    setUploadProgress(25);
+    try {
+      const res = await ownerPanelApi.uploadAttachment(
+        file,
+        "documents",
+        detail.vehicleId,
+      );
+      setUploadProgress(100);
+      setDocForm((prev) =>
+        side === "front"
+          ? { ...prev, attachmentId: res.data.id }
+          : { ...prev, backAttachmentId: res.data.id },
+      );
+      const scan = (res.data as any).expiryScan;
+      setReviewScan((previous: any) =>
+        side === "front"
+          ? scan
+          : {
+              ...scan,
+              suggestedDocumentNumber:
+                previous?.suggestedDocumentNumber ||
+                scan?.suggestedDocumentNumber,
+              suggestedExpiryDate:
+                previous?.suggestedExpiryDate || scan?.suggestedExpiryDate,
+            },
+      );
+      setReviewFiles((previous) => {
+        const files = [...previous];
+        files[side === "front" ? 0 : 1] = file;
+        return files;
+      });
+      setReviewed(false);
+      setScanning(false);
+      if (scan?.suggestedDocumentNumber)
+        setDocForm((previous) => ({
+          ...previous,
+          documentNumber:
+            previous.documentNumber || scan.suggestedDocumentNumber,
+        }));
+      if (scan?.suggestedExpiryDate)
+        setDocForm((prev) => ({
+          ...prev,
+          expiryDate: prev.expiryDate || scan.suggestedExpiryDate,
+        }));
+      setNotice(
+        `Uploaded ${side} file. ${scan?.suggestedExpiryDate ? "Scan suggested expiry " + scan.suggestedExpiryDate + ". Check and confirm the date before saving." : scan?.status || "Enter expiry date manually."}`,
+      );
+    } catch (err: any) {
+      setUploadProgress(0);
+      setScanning(false);
+      setError(
+        err?.message ||
+          "Upload failed (only PDF, JPG, JPEG, PNG up to 8MB allowed)",
+      );
+    }
+  }
+
+  async function saveChecklistDoc(e: React.FormEvent, asDraft: boolean) {
+    e.preventDefault();
+    if (!detail || !editingDoc) return;
+    if (scanning || (!asDraft && !reviewed)) {
+      setError("Review the document and confirm its details first.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const payload = {
+        documentType: editingDoc.documentType,
+        customTypeName: editingDoc.customTypeName || undefined,
+        documentNumber: docForm.documentNumber || undefined,
+        issuingAuthority: docForm.issuingAuthority || undefined,
+        issueDate: docForm.issueDate || null,
+        expiryDate: docForm.expiryDate || null,
+        attachmentId: docForm.attachmentId || null,
+        backAttachmentId: docForm.backAttachmentId || null,
+        notes: docForm.notes || undefined,
+        saveAsDraft: asDraft,
+      };
+      if (editingDoc.id) {
+        await ownerPanelApi.updateChecklistDocument(
+          detail.id,
+          editingDoc.id,
+          payload,
+        );
+      } else {
+        await ownerPanelApi.uploadChecklistDocument(detail.id, payload);
+      }
+      setNotice(
+        asDraft
+          ? `${editingDoc.documentType} saved as draft.`
+          : `${editingDoc.documentType} uploaded (Pending Verification).`,
+      );
+      const next = (detail.checklist || []).find(
+        (item: any) =>
+          item.documentType !== editingDoc.documentType &&
+          !item.attachmentId &&
+          item.effectiveState !== "Not Applicable",
+      );
+      setEditingDoc(null);
+      await loadAll(detail.id);
+      if (next && !asDraft) openEditorForDoc(next);
+    } catch (err: any) {
+      setError(err?.message || "Failed to save document");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitAllUploaded() {
+    if (!detail) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await ownerPanelApi.submitDocumentRequest(detail.id, {
+        remarks:
+          "Owner submitted uploaded compliance documents for verification",
+      });
+      setNotice("Documents submitted to TripCRS Admin verification queue.");
+      await loadAll(detail.id);
+    } catch (err: any) {
+      setError(err?.message || "Failed to submit documents for approval");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRequestAssistance(e: React.FormEvent) {
+    e.preventDefault();
+    if (!detail) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await ownerPanelApi.requestDocumentAssistance(detail.id, {
+        channel: "WhatsApp",
+        notes: assistNotes || undefined,
+        senderPhone: assistPhone || undefined,
+      });
+      setNotice(
+        `Admin WhatsApp assistance requested for ${detail.vehicleRegistration} (${detail.requestCode}).`,
+      );
+      setAssistOpen(false);
+      await loadAll(detail.id);
+    } catch (err: any) {
+      setError(err?.message || "Failed to request Admin assistance");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePreview(attachmentId: string, title: string) {
+    setError("");
+    try {
+      const res = await ownerPanelApi.previewAttachmentBlobUrl(attachmentId);
+      setPreview({ title, url: res.url, mimeType: res.mimeType });
+    } catch (err: any) {
+      setError(err?.message || "Could not preview document attachment");
+    }
+  }
+
+  return (
+    <div style={{ display: "grid", gap: 16 }}>
+      {notice && <div className="op-alert success">{notice}</div>}
+      {error && <div className="op-alert error">{error}</div>}
+
+      <div className="op-kpi-grid">
+        <div className="op-kpi-card">
+          <span className="op-kpi-label">Vehicle Requests</span>
+          <span className="op-kpi-val">{summary.total || 0}</span>
+        </div>
+        <div className="op-kpi-card">
+          <span className="op-kpi-label">Pending / Action Needed</span>
+          <span className="op-kpi-val">{summary.pending || 0}</span>
+        </div>
+        <div className="op-kpi-card">
+          <span className="op-kpi-label">WhatsApp Assistance</span>
+          <span className="op-kpi-val">{summary.assistanceRequested || 0}</span>
+        </div>
+        <div className="op-kpi-card">
+          <span className="op-kpi-label">Compliance Approved</span>
+          <span className="op-kpi-val">{summary.approved || 0}</span>
+        </div>
+        <div className="op-kpi-card">
+          <span className="op-kpi-label">Rejected / Expired</span>
+          <span className="op-kpi-val">{summary.rejected || 0}</span>
+        </div>
+      </div>
+
+      <div className="op-card">
+        <div className="op-card-header">
+          <div>
+            <h2>Vehicle Document Requests</h2>
+            <p
+              style={{
+                margin: "4px 0 0",
+                fontSize: 12.5,
+                color: "var(--op-muted)",
+              }}
+            >
+              Vehicles assigned by operators require mandatory document
+              verification before trip scheduling is unlocked. Upload directly
+              or request TripCRS Admin WhatsApp assistance.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="op-btn"
+            onClick={() => void loadAll(selectedId || undefined)}
+            disabled={loading}
+          >
+            {loading ? "Refreshing..." : "Refresh"}
+          </button>
+        </div>
+
+        <div className="op-table-wrap">
+          <table className="op-table">
+            <thead>
+              <tr>
+                <th>Request ID</th>
+                <th>Vehicle Number</th>
+                <th>Category</th>
+                <th>Assigned Operator</th>
+                <th>Request Date</th>
+                <th>Req / Up / Miss / Pend / Appr / Rej / Exp</th>
+                <th>Overall Status</th>
+                <th>Updated</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cases.map((c) => {
+                const counts = c.counts || {};
+                const isSelected = c.id === detail?.id;
+                return (
+                  <tr
+                    key={c.id}
+                    style={
+                      isSelected
+                        ? { background: "rgba(185, 28, 28, 0.05)" }
+                        : undefined
+                    }
+                  >
+                    <td>
+                      <strong>{c.requestCode}</strong>
+                    </td>
+                    <td>
+                      <strong>{c.vehicleRegistration}</strong>
+                    </td>
+                    <td>{c.vehicleCategory}</td>
+                    <td>{c.operator?.company || "Unassigned"}</td>
+                    <td>{formatDateTime(c.createdAt)}</td>
+                    <td style={{ fontSize: 12 }}>
+                      {counts.required || 0} / {counts.uploaded || 0} /{" "}
+                      {counts.missing || 0} / {counts.pendingApproval || 0} /{" "}
+                      {counts.approved || 0} / {counts.rejected || 0} /{" "}
+                      {(counts.expiringSoon || 0) + (counts.expired || 0)}
+                    </td>
+                    <td>
+                      <span
+                        className={`op-badge ${caseBadgeTone(c.overallStatus)}`}
+                      >
+                        {c.overallStatus}
+                      </span>
+                    </td>
+                    <td style={{ fontSize: 12 }}>
+                      {formatDateTime(c.lastActivityAt)}
+                    </td>
+                    <td style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="op-btn primary"
+                        onClick={() => void selectCase(c.id)}
+                      >
+                        Upload Documents
+                      </button>
+                      <button
+                        type="button"
+                        className="op-btn"
+                        onClick={async () => {
+                          await selectCase(c.id);
+                          setAssistOpen(true);
+                        }}
+                      >
+                        Request Admin Assistance
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!cases.length && !loading && (
+                <tr>
+                  <td colSpan={9} className="op-empty">
+                    No vehicle document submission requests yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {detail && (
+        <div className="op-card" style={{ display: "grid", gap: 16 }}>
+          <div className="op-card-header" style={{ flexWrap: "wrap", gap: 10 }}>
+            <div>
+              <h3 style={{ margin: 0 }}>
+                {detail.vehicleRegistration} — {detail.requestCode}
+              </h3>
+              <div
+                style={{
+                  fontSize: 12.5,
+                  color: "var(--op-muted)",
+                  marginTop: 4,
+                }}
+              >
+                Owner Ref: <strong>{detail.ownerReferenceCode}</strong> ·
+                Category: {detail.vehicleCategory} · Operator:{" "}
+                {detail.operator?.company || "Not Assigned"} · Mode:{" "}
+                <strong>{detail.submissionMode}</strong>
+                {detail.submittedAt &&
+                  ` · Submitted: ${formatDateTime(detail.submittedAt)}`}
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="op-btn"
+                onClick={() => setAssistOpen((v) => !v)}
+              >
+                {assistOpen
+                  ? "Close WhatsApp Assistance"
+                  : "Option B: Request Admin Assistance"}
+              </button>
+              <button
+                type="button"
+                className="op-btn primary"
+                disabled={busy || scanning}
+                onClick={() => void submitAllUploaded()}
+              >
+                Submit Uploaded Documents for Approval
+              </button>
+            </div>
+          </div>
+
+          {assistOpen && (
+            <div
+              style={{
+                border: "1px solid #86efac",
+                background: "#f0fdf4",
+                borderRadius: 12,
+                padding: 16,
+                display: "grid",
+                gap: 12,
+              }}
+            >
+              <div>
+                <h4 style={{ margin: "0 0 4px", color: "#14532d" }}>
+                  Admin-Assisted WhatsApp Document Submission
+                </h4>
+                <p style={{ margin: 0, fontSize: 13, color: "#166534" }}>
+                  Send your vehicle documents manually via WhatsApp to our
+                  official TripCRS Admin Desk:{" "}
+                  <strong>{detail.whatsapp?.whatsappNumber}</strong>. An
+                  authorized Admin executive will upload them to your vehicle
+                  checklist, after which a verification officer will review and
+                  approve them.
+                </p>
+              </div>
+              <pre
+                style={{
+                  margin: 0,
+                  padding: 12,
+                  background: "#ffffff",
+                  border: "1px solid #bbf7d0",
+                  borderRadius: 8,
+                  fontSize: 12.5,
+                  whiteSpace: "pre-wrap",
+                }}
+              >
+                {detail.whatsapp?.prefillMessage}
+              </pre>
+              <form
+                onSubmit={(e) => void handleRequestAssistance(e)}
+                style={{ display: "grid", gap: 10 }}
+              >
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                    gap: 10,
+                  }}
+                >
+                  <label className="op-field">
+                    Your WhatsApp Number (optional)
+                    <input
+                      value={assistPhone}
+                      onChange={(e) => setAssistPhone(e.target.value)}
+                      placeholder="+91..."
+                    />
+                  </label>
+                  <label className="op-field">
+                    Notes for Admin Desk (optional)
+                    <input
+                      value={assistNotes}
+                      onChange={(e) => setAssistNotes(e.target.value)}
+                      placeholder="e.g. Sending RC & Insurance via WhatsApp today"
+                    />
+                  </label>
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 10,
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                  }}
+                >
+                  <button
+                    type="submit"
+                    className="op-btn primary"
+                    disabled={busy || scanning}
+                  >
+                    Create / Update Admin Assistance Request
+                  </button>
+                  {detail.whatsapp?.whatsappUrl && (
+                    <a
+                      href={detail.whatsapp.whatsappUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="op-btn"
+                      style={{
+                        background: "#16a34a",
+                        color: "#fff",
+                        borderColor: "#15803d",
+                        textDecoration: "none",
+                      }}
+                    >
+                      Open WhatsApp with Prefilled Message
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    className="op-btn"
+                    onClick={() => {
+                      if (
+                        detail.whatsapp?.prefillMessage &&
+                        navigator.clipboard
+                      ) {
+                        void navigator.clipboard.writeText(
+                          detail.whatsapp.prefillMessage,
+                        );
+                        setNotice(
+                          "Prefilled WhatsApp message copied to clipboard.",
+                        );
+                      }
+                    }}
+                  >
+                    Copy Reference Message
+                  </button>
+                </div>
+              </form>
+              {detail.latestAssistance && (
+                <div style={{ fontSize: 12.5, color: "#166534" }}>
+                  Latest Assistance Status:{" "}
+                  <strong>{detail.latestAssistance.status}</strong> · Channel:{" "}
+                  {detail.latestAssistance.channel}
+                  {detail.latestAssistance.receivedAt &&
+                    ` · Docs received at ${formatDateTime(detail.latestAssistance.receivedAt)}`}
+                </div>
+              )}
+            </div>
+          )}
+
+          {editingDoc && (
+            <form
+              onSubmit={(e) => void saveChecklistDoc(e, false)}
+              style={{
+                border: "1px solid var(--op-border)",
+                borderRadius: 12,
+                padding: 16,
+                background: "#fafafa",
+                display: "grid",
+                gap: 12,
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <h4 style={{ margin: 0 }}>
+                  Upload / Update: {editingDoc.documentType}
+                </h4>
+                <button
+                  type="button"
+                  className="op-btn"
+                  disabled={busy || scanning}
+                  onClick={() => setEditingDoc(null)}
+                >
+                  Close
+                </button>
+              </div>
+              {editingDoc.verificationInstructions && (
+                <div style={{ fontSize: 12.5, color: "var(--op-muted)" }}>
+                  Instructions: {editingDoc.verificationInstructions}
+                </div>
+              )}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+                  gap: 10,
+                }}
+              >
+                <label className="op-field">
+                  Document Number
+                  <input
+                    value={docForm.documentNumber}
+                    onChange={(e) =>
+                      setDocForm({ ...docForm, documentNumber: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="op-field">
+                  Issuing Authority
+                  <input
+                    value={docForm.issuingAuthority}
+                    onChange={(e) =>
+                      setDocForm({
+                        ...docForm,
+                        issuingAuthority: e.target.value,
+                      })
+                    }
+                  />
+                </label>
+                <label className="op-field">
+                  Issue Date
+                  <input
+                    type="date"
+                    value={docForm.issueDate}
+                    onChange={(e) =>
+                      setDocForm({ ...docForm, issueDate: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="op-field">
+                  Expiry Date {editingDoc.expiryRequired ? "*" : "(Optional)"}
+                  <input
+                    type="date"
+                    required={Boolean(
+                      editingDoc.expiryRequired && !docForm.saveAsDraft,
+                    )}
+                    aria-describedby="expiry-confirm-note"
+                    value={docForm.expiryDate}
+                    onChange={(e) =>
+                      setDocForm({ ...docForm, expiryDate: e.target.value })
+                    }
+                  />
+                  <small id="expiry-confirm-note">
+                    Confirm the expiry date against your document before saving.
+                    PDF scan reads page 1.
+                  </small>
+                </label>
+                <label className="op-field">
+                  {editingDoc.requiresFrontAndBack
+                    ? "Front Side File (PDF/JPG/PNG)"
+                    : "Document File (PDF/JPG/PNG)"}
+                  <input
+                    type="file"
+                    disabled={busy || scanning}
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    onChange={(e) => void handleFileSelect(e, "front")}
+                  />
+                </label>
+                {editingDoc.requiresFrontAndBack && (
+                  <label className="op-field">
+                    Back Side File (PDF/JPG/PNG)
+                    <input
+                      type="file"
+                      disabled={busy || scanning}
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      onChange={(e) => void handleFileSelect(e, "back")}
+                    />
+                  </label>
+                )}
+              </div>
+              <DocumentScanReview
+                files={reviewFiles}
+                scan={reviewScan}
+                number={docForm.documentNumber}
+                expiry={docForm.expiryDate}
+                confirmed={reviewed}
+                onConfirm={setReviewed}
+              />
+              {uploadProgress > 0 && (
+                <div style={{ fontSize: 12, color: "#15803d" }}>
+                  Upload progress: {uploadProgress}% (stored privately in vault)
+                </div>
+              )}
+              <label className="op-field">
+                Additional Remarks
+                <input
+                  value={docForm.notes}
+                  onChange={(e) =>
+                    setDocForm({ ...docForm, notes: e.target.value })
+                  }
+                />
+              </label>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="op-btn"
+                  disabled={busy || scanning}
+                  onClick={(e) => void saveChecklistDoc(e as any, true)}
+                >
+                  Save as Draft
+                </button>
+                <button
+                  type="submit"
+                  className="op-btn primary"
+                  disabled={busy || scanning}
+                >
+                  {editingDoc.effectiveState === "Rejected" ||
+                  editingDoc.effectiveState === "Correction Required"
+                    ? "Confirm & Next"
+                    : "Confirm & Next"}
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div>
+            <h4 style={{ margin: "0 0 8px" }}>
+              Mandatory & Applicable Document Checklist
+            </h4>
+            <div className="op-table-wrap">
+              <table className="op-table">
+                <thead>
+                  <tr>
+                    <th>Document</th>
+                    <th>Requirement</th>
+                    <th>Document No.</th>
+                    <th>Expiry</th>
+                    <th>Source / Uploader</th>
+                    <th>Status</th>
+                    <th>Admin Remarks</th>
+                    <th>Version</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(detail.checklist || []).map((item: any) => (
+                    <tr key={item.id}>
+                      <td>
+                        <strong>{item.documentType}</strong>
+                        {item.requiresFrontAndBack && (
+                          <div
+                            style={{ fontSize: 11, color: "var(--op-muted)" }}
+                          >
+                            Front & Back required
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <span
+                          className={`op-badge ${item.requiredForVehicle !== false ? "warn" : "neutral"}`}
+                        >
+                          {item.requiredForVehicle !== false
+                            ? "Mandatory"
+                            : "Optional"}
+                        </span>
+                      </td>
+                      <td>
+                        {item.documentNumber || "—"}
+                        {item.attachment?.scanReview && (
+                          <small style={{ display: "block" }}>
+                            Scan:{" "}
+                            {item.attachment.scanReview
+                              .suggestedDocumentNumber ||
+                              "Check number manually"}{" "}
+                            /{" "}
+                            {item.attachment.scanReview.suggestedExpiryDate ||
+                              "Check expiry manually"}
+                          </small>
+                        )}
+                      </td>
+                      <td>
+                        {item.expiryDate ||
+                          (item.expiryRequired ? "Required" : "N/A")}
+                      </td>
+                      <td style={{ fontSize: 12 }}>
+                        {item.uploadSource?.startsWith("ADMIN_ASSISTED")
+                          ? `Uploaded by Admin (${item.uploadSource.replace("ADMIN_ASSISTED_", "")})`
+                          : item.uploadedAt
+                            ? "Owner Direct Upload"
+                            : "—"}
+                      </td>
+                      <td>
+                        <span
+                          className={`op-badge ${caseBadgeTone(item.effectiveState)}`}
+                        >
+                          {item.effectiveState}
+                        </span>
+                      </td>
+                      <td style={{ fontSize: 12, maxWidth: 220 }}>
+                        {item.rejectionReason || item.correctionNotes || "—"}
+                      </td>
+                      <td>v{item.versionNumber || 1}</td>
+                      <td style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          className="op-btn"
+                          onClick={() => openEditorForDoc(item)}
+                        >
+                          {item.effectiveState === "Rejected" ||
+                          item.effectiveState === "Correction Required"
+                            ? "Re-upload"
+                            : item.attachmentId || item.documentNumber
+                              ? "Replace"
+                              : "Upload"}
+                        </button>
+                        {item.attachmentId && (
+                          <button
+                            type="button"
+                            className="op-btn"
+                            onClick={() =>
+                              void handlePreview(
+                                item.attachmentId,
+                                `${item.documentType} (${detail.vehicleRegistration})`,
+                              )
+                            }
+                          >
+                            Preview
+                          </button>
+                        )}
+                        {item.backAttachmentId && (
+                          <button
+                            type="button"
+                            className="op-btn"
+                            onClick={() =>
+                              void handlePreview(
+                                item.backAttachmentId,
+                                `${item.documentType} — Back Side`,
+                              )
+                            }
+                          >
+                            Preview Back
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {detail.timeline?.length > 0 && (
+            <div>
+              <h4 style={{ margin: "0 0 8px" }}>
+                Verification & Audit Timeline
+              </h4>
+              <ul
+                style={{
+                  margin: 0,
+                  paddingLeft: 18,
+                  fontSize: 12.5,
+                  display: "grid",
+                  gap: 4,
+                }}
+              >
+                {detail.timeline.slice(0, 15).map((act: any) => (
+                  <li key={act.id}>
+                    <strong>{act.action}</strong> — {act.remarks} (
+                    {act.actorName || act.actorRole} ·{" "}
+                    {formatDateTime(act.createdAt)})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      {preview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.72)",
+            zIndex: 9999,
+            display: "grid",
+            placeItems: "center",
+            padding: 20,
+          }}
+        >
+          <div
+            style={{
+              background: "#fff",
+              borderRadius: 12,
+              maxWidth: 820,
+              width: "100%",
+              maxHeight: "90vh",
+              display: "grid",
+              gridTemplateRows: "auto 1fr",
+              overflow: "hidden",
+            }}
+          >
+            <div
+              style={{
+                padding: "12px 16px",
+                borderBottom: "1px solid #e2e8f0",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <strong>{preview.title}</strong>
+              <button
+                type="button"
+                className="op-btn"
+                onClick={() => {
+                  URL.revokeObjectURL(preview.url);
+                  setPreview(null);
+                }}
+              >
+                Close Preview
+              </button>
+            </div>
+            <div style={{ padding: 16, overflow: "auto", textAlign: "center" }}>
+              {preview.mimeType.includes("pdf") ? (
+                <iframe
+                  title={preview.title}
+                  src={preview.url}
+                  style={{ width: "100%", height: "70vh", border: 0 }}
+                />
+              ) : (
+                <img
+                  src={preview.url}
+                  alt={preview.title}
+                  style={{
+                    maxWidth: "100%",
+                    maxHeight: "70vh",
+                    objectFit: "contain",
+                  }}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

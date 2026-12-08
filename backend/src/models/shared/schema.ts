@@ -31,7 +31,7 @@ export const berth = new Schema(
     category: { type: String, enum: ["sleeper", "seater"], required: true },
     farePaise: { type: Number, required: true, min: 0 },
   },
-  { _id: false, strict: "throw" },
+  { _id: false, strict: "throw", versionKey: false },
 );
 
 export const stop = new Schema(
@@ -41,7 +41,7 @@ export const stop = new Schema(
     address: String,
     locationId: objectId,
   },
-  { _id: false, strict: "throw" },
+  { _id: false, strict: "throw", versionKey: false },
 );
 
 export const viaStopSchema = new Schema(
@@ -50,7 +50,7 @@ export const viaStopSchema = new Schema(
     distanceKm: { type: Number, default: 0 },
     durationMinutes: { type: Number, default: 0 },
   },
-  { _id: false, strict: "throw" },
+  { _id: false, strict: "throw", versionKey: false },
 );
 
 export const segmentFareSchema = new Schema(
@@ -61,7 +61,7 @@ export const segmentFareSchema = new Schema(
     farePaise: { type: Number, required: true },
     seatFares: Schema.Types.Mixed,
   },
-  { _id: false, strict: "throw" },
+  { _id: false, strict: "throw", versionKey: false },
 );
 
 export const inventorySeat = new Schema(

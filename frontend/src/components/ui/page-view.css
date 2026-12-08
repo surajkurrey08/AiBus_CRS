@@ -1,0 +1,11 @@
+.app main:has(> .workspace-page-view) > :not(.workspace-page-view) { display:none !important; }
+.workspace-page-view { width:100%; min-width:0; background:var(--brand-header, #fff); border:1px solid var(--border, #e4e7ec); border-radius:14px; overflow:visible; margin:0 auto 24px; }
+.workspace-page-heading { display:flex; align-items:center; gap:22px; padding:22px 26px; border-bottom:1px solid var(--border, #e4e7ec); }
+.workspace-page-heading span { font-size:10px; letter-spacing:1.5px; color:var(--muted); font-weight:700; }
+.workspace-page-heading h2 { margin:6px 0 0; font-size:24px; outline:none; }
+.workspace-page-content { min-width:0; }
+.workspace-page-view .car-editor-body { max-height:none; overflow:visible; padding:26px; }
+.workspace-page-view .car-editor-form { max-height:none; overflow:visible; }
+.workspace-page-view .dialog-foot,.workspace-page-view .car-editor-footer { position:static; padding:20px 26px; border-top:1px solid var(--border, #e4e7ec); }
+.workspace-page-view form { max-height:none; }
+@media(max-width:640px) { .workspace-page-heading { padding:18px; gap:14px; } .workspace-page-heading h2 { font-size:20px; } .workspace-page-view .car-editor-body { padding:18px; } }

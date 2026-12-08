@@ -1,10 +1,11 @@
-﻿import { Printer } from "lucide-react";
+﻿import { Info, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client.ts";
 import { DataTable, Panel } from "../../components/index.ts";
 import { useWorkspace } from "../../context/WorkspaceContext.tsx";
 import type { Row } from "../../data/demo-data.ts";
 import { type Raw } from "../../utils/normalize.ts";
+import "./passenger-manifest.css";
 
 export function LiveManifest({
   date,
@@ -67,11 +68,12 @@ export function LiveManifest({
     void load();
   }, [selected, date, ws.revision]);
   return (
-    <>
+    <div className="passenger-manifest-page">
       <div className="trip-bar">
         <label>
           Choose trip
           <select
+            disabled={!trips.length && !ws.demo}
             value={trip?._id || ""}
             onChange={(e) => setSelected(e.target.value)}
           >
@@ -105,10 +107,9 @@ export function LiveManifest({
         </button>
       </div>
       {!ws.demo && (
-        <div className="info-banner" role="note">
-          Only confirmed bookings appear on this boarding manifest.
-          Pending-payment bookings are listed in Bookings & tickets and are
-          excluded until payment and reservation are verified.
+        <div className="info-banner manifest-confirmation-note" role="note">
+          <Info size={17} aria-hidden="true" />
+          <p><strong>Confirmed passengers only.</strong> Pending-payment bookings appear after payment and reservation are verified. View their status in Bookings &amp; tickets.</p>
         </div>
       )}
       {error && (
@@ -117,6 +118,11 @@ export function LiveManifest({
           <button onClick={() => void load()}>Retry</button>
         </div>
       )}
+      <div className="manifest-counts" aria-label="Passenger check-in summary">
+        <div><span>Confirmed passengers</span><strong>{passengers.length}</strong></div>
+        <div><span>Checked in</span><strong>{passengers.filter((p) => p.checkin === "Checked in").length}</strong></div>
+        <div><span>Awaiting check-in</span><strong>{passengers.filter((p) => p.checkin !== "Checked in").length}</strong></div>
+      </div>
       {loading ? (
         <Panel>
           <div className="empty" role="status">
@@ -186,6 +192,6 @@ export function LiveManifest({
           }
         />
       )}
-    </>
+    </div>
   );
 }

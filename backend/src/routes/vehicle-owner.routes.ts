@@ -4,7 +4,6 @@ import { z } from "zod";
 import type { Config } from "../config/env.js";
 import { asyncRoute, fail, ok, type Principal } from "../utils/core.js";
 import { tenant } from "../middleware/authorization.js";
-import { hashPassword } from "../modules/auth/index.js";
 import * as M from "../models/index.js";
 import { bookingActors, bookingRecords, describeBookingActor } from "../services/booking-records.service.js";
 import {
@@ -26,7 +25,23 @@ import {
   searchCounterTrips,
 } from "../services/counter-search.service.js";
 import { dateOnly, id, text } from "../validators/common.schemas.js";
-import { strongPassword } from "../validators/account-input.schemas.js";
+import { getOperatorFleetComplianceStatus } from "../modules/owner-panel/services/owner-admin-phase2.service.js";
+import { evaluateVehicleDocumentCompliance } from "../modules/owner-panel/services/vehicle-doc-compliance.service.js";
+import {
+  getOperatorVehicleDocumentStatus,
+  operatorNotifyOwnerToUploadDocuments,
+  requestAdminAssistanceForCase,
+  searchOperatorOwnerDirectory,
+} from "../modules/owner-panel/services/vehicle-doc-workflow.service.js";
+import { requestAdminAssistanceSchema } from "../modules/owner-panel/validators/vehicle-document-workflow.schemas.js";
+import {
+  listOperatorEmergencyIncidents,
+  operatorApproveReplacement,
+  operatorReplacementCandidates,
+  operatorUpdateIncidentStatus,
+} from "../modules/owner-panel/services/owner-phase3-admin-operator.service.js";
+import { updateIncidentStatusSchema } from "../modules/owner-panel/validators/owner-panel-phase3.schemas.js";
+import { ownerReliabilityRouter } from "../modules/owner-panel/routes/owner-reliability.routes.js";
 
 function requireOperatorAdmin(req: Request) {
   if (
@@ -44,11 +59,11 @@ async function assignedVehicles(scope: { operatorId: string }, ownerId: unknown)
   const [cars, buses] = await Promise.all([
     M.Car.find({ ...scope, ownerId })
       .select(
-        "registrationNumber make model vehicleCategory bookablePassengerCapacity status",
+        "registrationNumber make model vehicleCategory bookablePassengerCapacity status images ownerConnectionId approvalStatus",
       )
       .lean(),
     M.Bus.find({ ...scope, ownerId })
-      .select("registration name type capacity status")
+      .select("registration name type capacity status images")
       .lean(),
   ]);
   return [
@@ -59,6 +74,8 @@ async function assignedVehicles(scope: { operatorId: string }, ownerId: unknown)
       category: car.vehicleCategory,
       capacity: car.bookablePassengerCapacity,
       status: car.status,
+      approvalStatus: car.approvalStatus,
+      photos: (Array.isArray(car.images) ? car.images : []).map((name: string) => /^[a-f\d-]{36}\.(jpg|png|webp)$/.test(name) ? `/api/v1/operator/owner-connections/${car.ownerConnectionId}/fleet-vehicles/${car._id}/photos/${name}` : name),
     })),
     ...buses.map((bus) => ({
       id: String(bus._id),
@@ -66,40 +83,31 @@ async function assignedVehicles(scope: { operatorId: string }, ownerId: unknown)
       name: bus.name,
       category: bus.type,
       capacity: bus.capacity,
+      photos: (Array.isArray(bus.images) ? bus.images : []).filter((url: string) => url.startsWith("https://")),
       status: bus.status,
     })),
   ];
 }
 
-export function vehicleOwnerManagementRouter() {
+export function vehicleOwnerManagementRouter(config?: Config) {
   const router = Router();
+  router.use("/emergency", ownerReliabilityRouter("operator"));
   router.get(
     "/vehicle-owners",
     asyncRoute(async (req, res) => {
       requireOperatorAdmin(req);
       const scope = tenant(req);
-      const [owners, accounts] = await Promise.all([
-        M.FleetOwner.find({ ...scope, status: "Active" })
-          .select("name email")
-          .sort({ name: 1 })
-          .lean(),
-        M.User.find({ ...scope, role: "vehicle_owner" })
-          .select("fleetOwnerId email")
-          .lean(),
-      ]);
-      const logins = new Map(
-        accounts.map((account) => [
-          String(account.fleetOwnerId),
-          account.email,
-        ]),
-      );
+      const owners = await M.FleetOwner.find({ ...scope, status: "Active" }).select("name email ownerProfileId").sort({ name: 1 }).lean();
+      const accounts = await M.User.find({ role: "vehicle_owner", $or: [{ ...scope }, { ownerProfileId: { $in: owners.map(o => o.ownerProfileId).filter(Boolean) } }] }).select("fleetOwnerId ownerProfileId email").lean();
+      const logins = new Map(accounts.filter(a => a.fleetOwnerId).map(account => [String(account.fleetOwnerId), account.email]));
+      const profileLogins = new Map(accounts.filter(a => a.ownerProfileId).map(account => [String(account.ownerProfileId), account.email]));
       ok(
         res,
         owners.map((owner) => ({
           id: String(owner._id),
           name: owner.name,
           email: owner.email,
-          loginEmail: logins.get(String(owner._id)),
+          loginEmail: profileLogins.get(String(owner.ownerProfileId)) || logins.get(String(owner._id)),
         })),
       );
     }),
@@ -117,159 +125,225 @@ export function vehicleOwnerManagementRouter() {
     }),
   );
 
-  router.post(
-    "/vehicle-owners",
+  router.post("/vehicle-owners", asyncRoute(async () => {
+    fail(403, "ADMIN_OWNER_CREATION_REQUIRED", "Owner accounts are created only by the platform administrator. Use an owner connection request.");
+  }));
+
+  router.patch("/cars/:id/owner", asyncRoute(async () => { fail(403, "OWNER_CONFIRMATION_REQUIRED", "Vehicle ownership changes require owner confirmation and administrator review. Use Owner Connections."); }));
+
+  router.get(
+    "/fleet/compliance-status",
     asyncRoute(async (req, res) => {
-      requireOperatorAdmin(req);
-      const input = z
-        .object({
-          ownerId: id.optional(),
-          name: z.string().trim().min(2).max(120).optional(),
-          email: z
-            .string()
-            .trim()
-            .email()
-            .max(254)
-            .transform((value) => value.toLowerCase()),
-          password: strongPassword,
-        })
-        .strict()
-        .refine(
-          (value) => Boolean(value.ownerId) !== Boolean(value.name),
-          "Choose an existing owner or enter a new owner name",
-        )
-        .parse(req.body);
+      if (!req.auth.operatorId || req.auth.agentId || !req.auth.permissions.includes("read")) {
+        fail(403, "FORBIDDEN", "Operator staff access required");
+      }
       const scope = tenant(req);
-      const passwordHash = await hashPassword(input.password);
-      const result = await mongoose.connection.transaction(async (session) => {
-        const owner = input.ownerId
-          ? await M.FleetOwner.findOne({
-              ...scope,
-              _id: input.ownerId,
-              status: "Active",
-            }).session(session)
-          : (
-              await M.FleetOwner.create(
-                [{ ...scope, name: input.name, email: input.email }],
-                { session },
-              )
-            )[0];
-        if (!owner)
-          return fail(
-            404,
-            "OWNER_NOT_FOUND",
-            "Choose an active owner from your fleet",
-          );
-        if (input.ownerId)
-          await M.FleetOwner.updateOne(
-            { ...scope, _id: owner._id },
-            { $inc: { loginRevision: 1 } },
-            { session },
-          );
-        if (
-          await M.User.exists({
-            ...scope,
-            fleetOwnerId: owner._id,
-            role: "vehicle_owner",
-          }).session(session)
-        )
-          return fail(
-            409,
-            "OWNER_ACCOUNT_EXISTS",
-            "This owner already has a login",
-          );
-        await M.User.create(
-          [
-            {
-              ...scope,
-              fleetOwnerId: owner._id,
-              name: owner.name,
-              email: input.email,
-              passwordHash,
-              role: "vehicle_owner",
-            },
-          ],
-          { session },
-        );
-        await M.Audit.create(
-          [
-            {
-              ...scope,
-              actorId: req.auth.userId,
-              action: "fleet.owner.account.create",
-              resourceId: String(owner._id),
-              requestId: req.requestId,
-            },
-          ],
-          { session },
-        );
-        return {
-          id: String(owner._id),
-          name: owner.name,
-          loginEmail: input.email,
-        };
-      });
-      ok(res, result, undefined, 201);
+      ok(res, await getOperatorFleetComplianceStatus(scope.operatorId));
+    }),
+  );
+
+  router.get(
+    "/emergency/incidents",
+    asyncRoute(async (req, res) => {
+      if (!req.auth.operatorId || req.auth.agentId || !req.auth.permissions.includes("read")) {
+        fail(403, "FORBIDDEN", "Operator staff access required");
+      }
+      const scope = tenant(req);
+      ok(res, await listOperatorEmergencyIncidents(scope.operatorId));
     }),
   );
 
   router.patch(
-    "/cars/:id/owner",
+    "/emergency/incidents/:id/status",
     asyncRoute(async (req, res) => {
-      requireOperatorAdmin(req);
-      const carId = id.parse(req.params.id);
-      const { ownerId, expectedOwnerId } = z
-        .object({ ownerId: id.nullable(), expectedOwnerId: id.nullable() })
-        .strict()
-        .parse(req.body);
+      if (!req.auth.operatorId || req.auth.agentId || !req.auth.permissions.includes("fleet:write")) {
+        fail(403, "FORBIDDEN", "Operator fleet permission required");
+      }
       const scope = tenant(req);
-      await mongoose.connection.transaction(async (session) => {
-        if (
-          ownerId &&
-          !(await M.FleetOwner.exists({
-            ...scope,
-            _id: ownerId,
-            status: "Active",
-          }).session(session))
-        )
-          return fail(
-            404,
-            "OWNER_NOT_FOUND",
-            "Choose an active owner from your fleet",
-          );
-        const updated = await M.Car.updateOne(
-          {
-            ...scope,
-            _id: carId,
-            providerId: null,
-            ownerId: expectedOwnerId,
-          },
-          { $set: { ownerId }, $inc: { schedulingRevision: 1 } },
-          { session },
-        );
-        if (!updated.matchedCount)
-          return fail(
-            409,
-            "VEHICLE_CHANGED",
-            "Vehicle is unavailable or its owner changed. Refresh and try again",
-          );
-        await M.Audit.create(
-          [
-            {
-              ...scope,
-              actorId: req.auth.userId,
-              action: "fleet.vehicle.owner.assign",
-              resourceId: carId,
-              requestId: req.requestId,
-              metadata: { previousOwnerId: expectedOwnerId, ownerId },
-            },
-          ],
-          { session },
-        );
-      });
-      ok(res, { ownerId });
+      const input = updateIncidentStatusSchema.parse(req.body);
+      ok(
+        res,
+        await operatorUpdateIncidentStatus(
+          scope.operatorId,
+          req.auth.userId,
+          id.parse(req.params.id),
+          input,
+          req.requestId,
+        ),
+      );
     }),
   );
+
+  router.get(
+    "/emergency/replacements/:id/candidates",
+    asyncRoute(async (req, res) => {
+      if (!req.auth.operatorId || req.auth.agentId || !req.auth.permissions.includes("read")) {
+        fail(403, "FORBIDDEN", "Operator staff access required");
+      }
+      const scope = tenant(req);
+      ok(
+        res,
+        await operatorReplacementCandidates(
+          scope.operatorId,
+          id.parse(req.params.id),
+        ),
+      );
+    }),
+  );
+
+  router.post(
+    "/emergency/replacements/:id/approve",
+    asyncRoute(async (req, res) => {
+      if (!req.auth.operatorId || req.auth.agentId || !req.auth.permissions.includes("fleet:write")) {
+        fail(403, "FORBIDDEN", "Operator fleet permission required");
+      }
+      const scope = tenant(req);
+      const body = z
+        .object({
+          replacementVehicleId: id,
+          assignedDriverId: id.nullable().optional(),
+          allocationPlanNotes: z.string().max(1000).optional(),
+        })
+        .parse(req.body);
+      ok(
+        res,
+        await operatorApproveReplacement(
+          scope.operatorId,
+          id.parse(req.params.id),
+          body,
+          req.auth.userId,
+        ),
+      );
+    }),
+  );
+
+  // ---- Operator Centralized Vehicle Document Workflow Endpoints ----
+  router.get(
+    "/owner-directory",
+    asyncRoute(async (req, res) => {
+      if (!req.auth.operatorId || req.auth.agentId || !req.auth.permissions.includes("read")) {
+        fail(403, "FORBIDDEN", "Operator staff access required");
+      }
+      const search = z.string().trim().max(100).optional().parse(req.query.search);
+      ok(res, await searchOperatorOwnerDirectory(search));
+    }),
+  );
+
+  router.get(
+    "/vehicles/:id/document-status",
+    asyncRoute(async (req, res) => {
+      if (!req.auth.operatorId || req.auth.agentId || !req.auth.permissions.includes("read")) {
+        fail(403, "FORBIDDEN", "Operator staff access required");
+      }
+      const scope = tenant(req);
+      ok(
+        res,
+        await getOperatorVehicleDocumentStatus(
+          scope.operatorId,
+          id.parse(req.params.id),
+          config,
+        ),
+      );
+    }),
+  );
+
+  router.get(
+    "/vehicles/:id/approval-history",
+    asyncRoute(async (req, res) => {
+      if (!req.auth.operatorId || req.auth.agentId || !req.auth.permissions.includes("read")) {
+        fail(403, "FORBIDDEN", "Operator staff access required");
+      }
+      const scope = tenant(req);
+      const data = await getOperatorVehicleDocumentStatus(
+        scope.operatorId,
+        id.parse(req.params.id),
+        config,
+      );
+      ok(res, {
+        vehicleId: data.vehicleId,
+        registration: data.registration,
+        requestCode: data.requestCode,
+        overallStatus: data.overallStatus,
+        history: data.approvalHistory,
+      });
+    }),
+  );
+
+  router.get(
+    "/vehicles/:id/scheduling-eligibility",
+    asyncRoute(async (req, res) => {
+      if (!req.auth.operatorId || req.auth.agentId || !req.auth.permissions.includes("read")) {
+        fail(403, "FORBIDDEN", "Operator staff access required");
+      }
+      const scope = tenant(req);
+      const vehicleId = id.parse(req.params.id);
+      const car = await M.Car.exists({ _id: vehicleId, ...scope });
+      const bus = !car ? await M.Bus.exists({ _id: vehicleId, ...scope }) : null;
+      if (!car && !bus) fail(404, "VEHICLE_NOT_FOUND", "Vehicle not found");
+      const q = z
+        .object({
+          departureAt: z.string().datetime({ offset: true }).optional(),
+          arrivalAt: z.string().datetime({ offset: true }).optional(),
+        })
+        .parse(req.query);
+      const tripWindow =
+        q.departureAt && q.arrivalAt
+          ? { departureAt: new Date(q.departureAt), arrivalAt: new Date(q.arrivalAt) }
+          : undefined;
+      ok(res, await evaluateVehicleDocumentCompliance(vehicleId, { tripWindow }));
+    }),
+  );
+
+  router.post(
+    "/vehicles/:id/request-documents",
+    asyncRoute(async (req, res) => {
+      if (!req.auth.operatorId || req.auth.agentId || !req.auth.permissions.includes("fleet:write")) {
+        fail(403, "FORBIDDEN", "Operator fleet permission required");
+      }
+      const scope = tenant(req);
+      const body = z.object({ notes: z.string().trim().max(500).optional() }).strict().parse(req.body ?? {});
+      ok(
+        res,
+        await operatorNotifyOwnerToUploadDocuments(
+          scope.operatorId,
+          req.auth,
+          id.parse(req.params.id),
+          body.notes,
+          req.requestId,
+        ),
+        undefined,
+        201,
+      );
+    }),
+  );
+
+  router.post(
+    "/vehicles/:id/request-admin-assistance",
+    asyncRoute(async (req, res) => {
+      if (!req.auth.operatorId || req.auth.agentId || !req.auth.permissions.includes("fleet:write")) {
+        fail(403, "FORBIDDEN", "Operator fleet permission required");
+      }
+      const scope = tenant(req);
+      const body = requestAdminAssistanceSchema.parse(req.body ?? {});
+      ok(
+        res,
+        await requestAdminAssistanceForCase({
+          actorId: req.auth.userId,
+          actorRole: req.auth.role,
+          operatorId: scope.operatorId,
+          caseIdOrVehicleId: id.parse(req.params.id),
+          channel: body.channel,
+          notes: body.notes,
+          senderPhone: body.senderPhone,
+          requestId: req.requestId,
+          config,
+        }),
+        undefined,
+        201,
+      );
+    }),
+  );
+
   return router;
 }
 

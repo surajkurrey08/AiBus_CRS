@@ -1,0 +1,54 @@
+.finance-hub { display: grid; gap: 18px; min-width: 0; }
+.finance-hub-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 12px; padding: 16px 20px; border: 1px solid #e3e8ef; border-radius: 12px; background: #fff; }
+.finance-hub-toolbar label { display: grid; gap: 7px; color: #6d7c91; font-size: 11px; }
+.finance-hub-toolbar input { width: 180px; }
+.app.ui-workspace .finance-hub .master-section-layout { grid-template-columns: 205px minmax(0, 1fr); gap: 20px; }
+.app.ui-workspace .finance-hub .master-section-nav { background: #fff; border-color: #e3e8ef; padding: 14px 10px; }
+.finance-hub .master-section-group > p { font-size: 10px; letter-spacing: .08em; margin: 5px 12px 10px; }
+.app.ui-workspace .finance-hub .master-section-group > button { min-height: 41px; padding: 10px 12px; font-size: 12px; color: #637189; }
+.app.ui-workspace .finance-hub .master-section-group > button[aria-selected="true"] { background: #fff2ec; color: var(--brand-accent); box-shadow: none; }
+.finance-hub .finance-workspace { gap: 18px; }
+.app.ui-workspace .finance-hub .panel { margin: 0; min-width: 0; overflow: hidden; border-radius: 12px; }
+.app.ui-workspace .finance-hub .panel-heading { padding: 17px 20px; gap: 12px; }
+.app.ui-workspace .finance-hub .panel-heading h3 { font-size: 16px; font-weight: 650; }
+.finance-hub .panel-body { padding: 18px 20px; }
+.finance-hub .panel-body p { font-size: 12px; color: #7a879a; line-height: 1.65; }
+.finance-hub .panel-body p:last-child { margin-bottom: 0; }
+.finance-hub .finance-funding-status { padding: 11px 14px; border: 1px solid #e3eaf2; background: #f7f9fc; border-radius: 8px; }
+.finance-hub .finance-workspace dl.form-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 0; }
+.finance-hub .finance-workspace dl.form-grid > div { padding: 16px; background: #f8fafc; border: 1px solid #e6ebf2; border-radius: 9px; min-width: 0; }
+.finance-hub .finance-workspace dt { font-size: 11px; color: #7a879c; line-height: 1.5; }
+.finance-hub .finance-workspace dd { font-size: 22px; margin: 10px 0 0; color: #2e4057; font-weight: 650; overflow-wrap: anywhere; }
+.finance-hub .finance-workspace form.form-grid { padding: 16px; border-radius: 10px; border: 1px solid #e6ebf2; background: #f8fafc; gap: 14px; }
+.finance-hub .finance-workspace label { gap: 7px; font-size: 11px; color: #6d7b91; }
+.app.ui-workspace .finance-hub .table-toolbar { padding: 14px 16px; gap: 12px; }
+.app.ui-workspace .finance-hub .search { flex: 1; min-width: 0; max-width: 360px; height: 41px; padding: 0 12px; border: 1px solid #dfe5ed; border-radius: 8px; }
+.app.ui-workspace .finance-hub .search input { width: 100%; min-width: 0; border: 0 !important; box-shadow: none !important; background: transparent !important; padding: 0 8px !important; min-height: 37px !important; outline: none; }
+.finance-hub .search:focus-within { outline: 2px solid #fff0e9; border-color: var(--brand-accent); }
+.app.ui-workspace .finance-hub th { background: #f8fafc; font-size: 11px; padding: 13px 16px; }
+.app.ui-workspace .finance-hub td { font-size: 12px; padding: 16px; line-height: 1.6; }
+.app.ui-workspace .finance-hub tbody tr:nth-child(even) { background: #fcfdfe; }
+.app.ui-workspace .finance-hub tbody tr:hover { background: #f8fafc; }
+.finance-hub .dialog-actions { flex-wrap: wrap; gap: 8px; }
+.finance-hub .table-footer { padding: 14px 16px; font-size: 11px; }
+@media (max-width: 1100px) {
+  .finance-hub .finance-workspace dl.form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 950px) {
+  .app.ui-workspace .finance-hub .master-section-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+@media (max-width: 600px) {
+  .finance-hub-toolbar { padding: 14px; justify-content: stretch; }
+  .finance-hub-toolbar label, .finance-hub-toolbar input { width: 100%; }
+  .finance-hub-toolbar > button { width: 100%; justify-content: center; }
+  .finance-hub .panel-body { padding: 16px; }
+  .app.ui-workspace .finance-hub .table-toolbar { flex-wrap: wrap; padding: 14px; }
+  .app.ui-workspace .finance-hub .search { max-width: none; flex-basis: 100%; }
+  .finance-hub .finance-workspace dl.form-grid > div { padding: 12px; }
+  .finance-hub .finance-workspace dd { font-size: 19px; }
+}
+.finance-hub-toolbar { justify-content: space-between; align-items: center; padding: 12px 16px; }
+.finance-hub-toolbar label { display: flex; align-items: center; gap: 12px; }
+@media (max-width: 600px) {
+  .finance-hub-toolbar label { display: grid; gap: 7px; }
+}

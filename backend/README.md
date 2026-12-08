@@ -28,7 +28,7 @@ Alternatively copy the environment file, replace its JWT secret, and use `docker
 
 ## First administrator and operator
 
-Set `BOOTSTRAP_EMAIL`, `BOOTSTRAP_PASSWORD` (16+ characters), and optionally `BOOTSTRAP_NAME` in the private backend environment. Run `npm run bootstrap -w backend` (native), or `docker compose exec api node dist/scripts/bootstrap.js` (Docker). It refuses to overwrite an existing platform administrator. Remove bootstrap variables afterward.
+Set `BOOTSTRAP_EMAIL`, `BOOTSTRAP_PASSWORD` (8+ characters, one uppercase letter, four lowercase letters and one special character), and optionally `BOOTSTRAP_NAME` in the private backend environment. Run `npm run bootstrap -w backend` (native), or `docker compose exec api node dist/scripts/bootstrap.js` (Docker). It refuses to overwrite an existing platform administrator. Remove bootstrap variables afterward.
 
 Register an operator in the frontend. Registration creates an operator and admin in one transaction, initially pending. Sign in as the platform administrator to approve it. Then sign in as the operator admin, create staff, buses, layouts and routes, and schedule trips. There are no default passwords, synthetic settlements or pre-confirmed bookings.
 
@@ -85,3 +85,27 @@ Schedule encrypted `mongodump --oplog` backups from the replica set and restrict
 Before real launch: complete provider/payment contracts, configure SMTP, execute staging load/concurrency/security tests, verify real browser flows and HTTPS cookies, configure alerting/backups, and review business cancellation/commission/promotion policies. Passing local tests is not evidence that a missing external integration or Docker deployment has been verified.
 
 See [folder structure](../FOLDER-STRUCTURE.md) for source responsibilities and entrypoints.
+
+## Permanent vehicle photos (Cloudinary)
+
+Vehicle photo uploads use Cloudinary by default. Add these settings only to the backend environment, never to VITE variables or source control:
+
+```env
+VEHICLE_IMAGE_STORAGE=cloudinary
+CLOUDINARY_CLOUD_NAME=your-cloud-name
+CLOUDINARY_API_KEY=your-api-key
+CLOUDINARY_API_SECRET=your-api-secret
+```
+
+Restart/rebuild the backend after configuring. Missing credentials return `IMAGE_STORAGE_NOT_CONFIGURED`; there is no automatic disk fallback. `VEHICLE_IMAGE_STORAGE=local` is an explicit development/test compatibility option. Existing local photos remain readable and are not automatically migrated or deleted.
+
+Owner-linked vehicle creation and legacy bus photo uploads both validate JPEG/PNG/WebP bytes before upload. Cloudinary stores a permanent optimized WebP image, limited to 1920 x 1920, under a random operator-scoped public ID. MongoDB stores CDN URLs in `images`, and `publicId`, `assetId`, size, dimensions and format in `imageAssets`; it does not store image bytes. No scheduled expiry is added to committed images. Failed database saves attempt to destroy their uncommitted uploads.
+
+Authorized live partner search responses include `vehicle.photos: string[]`; car inventory responses include `car.photos`, and sandbox trip summaries include `bus.photos`. Only public Cloudinary image URLs are included, not local paths, private documents, credentials or asset metadata. Existing partner authentication, scopes and inventory grants still apply. Public CDN URLs already distributed remain readable after partner API access is revoked.
+
+Vehicle documents retain their existing private storage/access rules. This integration does not migrate existing local files, delete saved photos, or alter live database records on deployment. Cloudinary account storage and delivery quotas still apply.
+
+## Document expiry scan and reminders
+Owner and Admin assisted uploads show a private local preview, OCR document-number and expiry suggestions, and editable fields. Confirming the original is required for Confirm & Next; changing document details resets confirmation. The next missing checklist item opens after a successful save. OCR suggestions are saved with attachment metadata so both panels can compare them with the saved details. Raw OCR text is not retained. Document verification remains a separate Admin action.
+Enable Google Cloud Vision API in your Google Cloud project and configure DOCUMENT_OCR_API_KEY in backend environment. Restrict the key to Vision API. Uploading compliance documents sends their bytes to Google for OCR only when configured. API usage may be billed. Without a key or on failure, manual date entry remains available. Image OCR and first-page PDF OCR suggest explicit numeric labelled expiry dates; ambiguous dates and two-digit years require manual entry. Users must review the date before Save; OCR never auto-approves documents.
+The existing owner reminders default to 30/15/7/3/1/0 days. The same compliance sweep now persists deduplicated Admin document expiry reminders visible under Admin > Vehicle Documents. Renewed document expiry dates filter out obsolete Admin notices. Run the existing indexes command before deployment for the new reminder collection. Jobs require the normal Mongo/Redis worker setup. No production keys, indexes or data migrations are applied by this code change.

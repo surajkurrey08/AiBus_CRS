@@ -33,7 +33,7 @@ export const OperatorDocument = model(
 );
 export const PlatformSettings = model("PlatformSettings", {
   key: { type: String, required: true, unique: true },
-  displayName: { type: String, default: "AIBUS" },
+  displayName: { type: String, default: "TripCRS" },
   supportEmail: String,
   onboardingMode: {
     type: String,
@@ -41,6 +41,20 @@ export const PlatformSettings = model("PlatformSettings", {
     default: "Manual review",
   },
   templates: { type: Map, of: String, default: {} },
+  documentWorkflow: {
+    type: {
+      officialWhatsAppNumber: { type: String, trim: true, default: "" },
+      whatsappDisplayName: { type: String, trim: true, default: "TripCRS Admin Desk" },
+      enforceMakerChecker: { type: Boolean, default: true },
+      expiringWarningDays: { type: Number, default: 30, min: 1, max: 90 },
+    },
+    default: () => ({
+      officialWhatsAppNumber: "",
+      whatsappDisplayName: "TripCRS Admin Desk",
+      enforceMakerChecker: true,
+      expiringWarningDays: 30,
+    }),
+  },
   version: { type: Number, default: 1 },
   updatedBy: objectId,
 });

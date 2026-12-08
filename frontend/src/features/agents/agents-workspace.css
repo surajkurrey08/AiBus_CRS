@@ -1,0 +1,60 @@
+/* Agent directory and booking details; isolated from other financial pages. */
+.app.ui-workspace .agent-records-workspace { min-width: 0; margin: 0; border-radius: 12px; overflow: hidden; }
+.app.ui-workspace .agent-records-workspace > .panel-heading { padding: 18px 22px; gap: 16px; }
+.app.ui-workspace .agent-records-workspace > .panel-heading h3 { font-size: 17px; font-weight: 650; letter-spacing: -.3px; }
+.agent-workspace-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.app.ui-workspace .agent-records-workspace .booking-records { padding: 22px; gap: 20px; border: 0; border-radius: 0; background: #fff; }
+.agent-records-workspace .booking-records > p { color: #7d899a; font-size: 12px; line-height: 1.7; }
+.agent-records-workspace .booking-records > form { gap: 12px; padding: 16px; background: #f8fafc; border: 1px solid #e7ecf3; border-radius: 10px; }
+.agent-records-workspace .booking-records label { gap: 7px; color: #65758c; font-size: 11px; font-weight: 500; }
+.agent-records-workspace .booking-records > form > label { flex: 0 1 190px; min-width: 0; }
+.agent-records-workspace .booking-records > form input { width: 100%; }
+.agent-records-workspace .agent-commission-kpis { gap: 14px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.agent-records-workspace .agent-commission-kpi { padding: 18px; gap: 10px; background: #fff; border: 1px solid #e3e8ef; border-radius: 10px; }
+.agent-records-workspace .agent-commission-kpi span { font-size: 11px; color: #748197; font-weight: 500; }
+.agent-records-workspace .agent-commission-kpi strong { font-size: 25px; color: #2b3b52; font-weight: 650; letter-spacing: -.4px; }
+.agent-records-workspace .agent-commission-kpi small { font-size: 10px; color: #8792a3; line-height: 1.6; }
+.agent-records-workspace .agent-commission-kpi.highlight { background: #fffaf7; border-color: #f0e0d6; }
+.agent-records-workspace .agent-commission-kpi.highlight strong { color: #b7633e; }
+.agent-records-workspace .agent-directory-search { max-width: 360px; width: 100%; margin: 0; }
+.agent-records-workspace .agent-directory-search input { width: 100%; }
+.agent-records-workspace .booking-record-table { border: 1px solid #e3e8ef; border-radius: 10px; }
+.app.ui-workspace .agent-records-workspace .booking-records th { padding: 13px 16px; background: #f8fafc; border-color: #e7ecf3; color: #708097; font-size: 11px; font-weight: 600; }
+.app.ui-workspace .agent-records-workspace .booking-records td { padding: 17px 16px; border-color: #edf0f5; font-size: 12px; line-height: 1.6; }
+.agent-records-workspace .booking-records tbody tr:nth-child(even) { background: #fcfdfe; }
+.agent-records-workspace .booking-records tbody tr:hover { background: #f8fafc; }
+.agent-records-workspace .agent-row-trigger strong { font-size: 12px; color: #35465e; font-weight: 600; }
+.agent-records-workspace .booking-records td small { color: #8a96a7; font-size: 10px; margin-top: 5px; }
+.agent-records-workspace .agent-commission-cut { color: #b66b48; font-weight: 600; }
+.agent-records-workspace .agent-net-amount { color: #3b8065; font-weight: 600; }
+.agent-records-workspace .booking-record-pagination { justify-content: flex-end; align-items: center; gap: 10px; font-size: 11px; color: #8290a3; }
+.agent-records-workspace .booking-record-summary { padding: 14px; background: #f7f9fc; border: 1px solid #e4eaf2; border-radius: 9px; }
+@media (max-width: 1000px) {
+  .agent-records-workspace .agent-commission-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .app.ui-workspace .agent-records-workspace > .panel-heading { padding: 16px; flex-wrap: wrap; }
+  .agent-workspace-actions { width: 100%; }
+  .agent-workspace-actions > .primary { flex: 1; }
+  .app.ui-workspace .agent-records-workspace .booking-records { padding: 14px; gap: 16px; }
+  .agent-records-workspace .booking-records > form { padding: 12px; gap: 10px; }
+  .agent-records-workspace .booking-records > form > label { flex: 1 1 100%; }
+  .agent-records-workspace .agent-commission-kpis { gap: 10px; }
+  .agent-records-workspace .agent-commission-kpi { padding: 14px; }
+  .agent-records-workspace .agent-commission-kpi strong { font-size: 21px; overflow-wrap: anywhere; }
+}
+/* Agent Records uses a denser report layout than account management. */
+.app.ui-workspace .agent-report-page > .panel-heading { padding: 16px 20px; }
+.app.ui-workspace .agent-report-page .booking-records { padding: 20px; gap: 16px; }
+.agent-report-page .booking-records > form { padding: 14px 16px; }
+.agent-report-page .agent-commission-kpi { padding: 16px 18px; gap: 8px; }
+.agent-report-page .agent-commission-kpi strong { font-size: 24px; }
+.agent-report-page .agent-commission-kpi span { font-size: 11px; }
+.agent-report-page .booking-records > p { max-width: 850px; font-size: 12px; }
+@media (max-width: 600px) {
+  .app.ui-workspace .agent-report-page .booking-records { padding: 14px; }
+  .agent-report-page .agent-commission-kpi { padding: 13px; }
+}
+/* Put the report description and date controls before the report heading and totals. */
+.app.ui-workspace .agent-records-workspace > .agent-top-filters { padding-bottom: 16px; border-bottom: 1px solid #e7ecf3; }
+.app.ui-workspace .agent-records-workspace > .agent-top-filters + .panel-heading { padding-top: 14px; padding-bottom: 14px; }

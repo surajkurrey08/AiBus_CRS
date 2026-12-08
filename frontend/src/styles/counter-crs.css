@@ -3,7 +3,7 @@
   --crs-available: #dff4e6;
   --counter-gap: 8px;
   color: var(--crs-ink);
-  font-family: Arial, sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   zoom: 0.88; /* Zoom out all layout and text to fit single screen without vertical scrolling */
 }
 

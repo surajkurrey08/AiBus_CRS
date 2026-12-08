@@ -1,0 +1,79 @@
+# TripCRS — Centralized Vehicle Document Workflow API Reference
+
+## 1. Authentication & Authorization
+All endpoints use the existing JWT Bearer + Refresh Cookie authentication and RBAC middleware:
+- **Operator Panel**: `operator_admin` / authorized staff with `fleet:write`, `routes:write`, or `read`. Never receives private owner identity documents, bank details, or salaries.
+- **OneTrip Owner Panel (`vehicle_owner`)**: scoped strictly to `ctx.ownerProfileId` & `ctx.historicalVehicleIds`.
+- **Admin Panel (`super_admin`)**:
+  - `platform:documents:assist` (`Document Assistance Executive`): queue monitoring, WhatsApp assistance receipt logging, on-behalf upload.
+  - `platform:documents:verify` / `platform:verification:write` (`Document Verification Officer`): approve, reject, request correction, mark Not Applicable (enforces Maker-Checker: `uploadedByUserId !== verifierUserId` when `enforceMakerChecker` is true).
+  - `platform:settings:write` (`Super Admin`): configure requirement rules (`VehicleDocumentRequirement`), official WhatsApp contact, expiry warning window, and Maker-Checker policy.
+
+## 2. Operator Vehicle Creation & Document Endpoints (`/api/v1/operator/...`)
+- `GET /api/v1/operator/owner-directory?search=...`
+  Search existing active `OwnerProfile` records by name, mobile, email, or company before assigning.
+- `POST /api/v1/operator/cars`
+  Extended `carInput`: supports `fuelType`, `operatingState`, `permitType`, and optional `ownerAssignment`:
+  `{ mode: "existing" | "new" | "none", ownerProfileId?, fleetOwnerId?, ownerName?, ownerMobile?, ownerEmail? }`
+  Prevents duplicate registration numbers (`DUPLICATE_REGISTRATION`) and duplicate owner phone/email (`DUPLICATE_OWNER_IDENTITY`). Auto-creates canonical `VehicleDocumentVerificationCase` (`Documents Pending`), applicable checklist, and sends in-app notification to owner.
+- `POST /api/v1/operator/cars/:id/assign-owner`
+  Assign existing or register new owner on an existing operator vehicle and initialize its verification case (`Documents Pending`).
+- `GET /api/v1/operator/fleet/compliance-status`
+  Returns sanitized per-vehicle readiness: `overallDocumentStatus`, `documentReadiness`, `documentsApproved`, `operationalReady`, `availableForTrip`, `verificationCaseId`, `requestCode`, `owner`, `assistanceStatus`, `blockingReasons`, `documentCompliance.counts`.
+- `GET /api/v1/operator/vehicles/:id/document-status`
+  Sanitized compliance status, owner ref + masked phone, checklist item statuses (excluding personal identity scans/numbers), WhatsApp share ref, and blocking reasons.
+- `POST /api/v1/operator/vehicles/:id/request-documents`
+  Ensures verification case exists and sends an in-app reminder notification to the assigned owner.
+- `POST /api/v1/operator/vehicles/:id/request-admin-assistance`
+  Initiates/updates WhatsApp assistance request linked to the vehicle's verification case (`VehicleDocumentAssistanceRequest`).
+- `GET /api/v1/operator/vehicles/:id/approval-history`
+  Chronological verification/assistance/rejection/approval activity timeline.
+- `GET /api/v1/operator/vehicles/:id/scheduling-eligibility?departureAt=...&arrivalAt=...`
+  Pre-checks document validity through trip dates + operational safety holds.
+- **Locked Scheduling Endpoints** (return `409 Conflict` with `VEHICLE_DOCUMENTS_PENDING`, `VEHICLE_DOCUMENTS_REJECTED`, `VEHICLE_DOCUMENTS_EXPIRED`, `VEHICLE_COMPLIANCE_NOT_APPROVED`, `VEHICLE_SAFETY_HOLD`, `VEHICLE_MAINTENANCE`, `VEHICLE_NOT_READY_FOR_DISPATCH`):
+  - `POST /api/v1/operator/trips` (Cars & Buses)
+  - `POST /api/v1/operator/schedules` (Bus recurring schedules)
+  - `POST /api/v1/operator/trip-master/schedule` / `planServiceTrips` (Batch Bus scheduling)
+  - `PATCH /api/v1/operator/trips/:id/schedule` (Departure rescheduling)
+  - `POST /api/v1/operator/trips/:id/publish`
+  - `POST /api/v1/operator/trips/:id/open-sales`
+
+## 3. OneTrip Owner Panel Endpoints (`/api/v1/owner/...`)
+- `GET /api/v1/owner/document-requests`
+  Lists all vehicle document submission cases for `ctx.ownerProfileId` with counts, overall status, WhatsApp config, and summary KPIs.
+- `GET /api/v1/owner/document-requests/:id`
+  Returns case detail, applicable requirement checklist, document versions, active assistance request, prefilled WhatsApp message & link, and audit timeline.
+- `POST /api/v1/owner/attachments` (`multipart/form-data`, field `file`, `module=documents`, `vehicleId`)
+  Magic-byte verified secure upload (`PDF`, `JPG`, `JPEG`, `PNG`, max 8 MB) into private attachment vault.
+- `GET /api/v1/owner/attachments/:attachmentId`
+  Owner-isolated download/preview (`Cache-Control: private, no-store`).
+- `POST /api/v1/owner/document-requests/:id/documents`
+- `PATCH /api/v1/owner/document-requests/:id/documents/:docId`
+  Upload, save draft (`saveAsDraft: true`), replace, or re-upload rejected/correction documents. Snapshots previous content into `OwnerVehicleDocumentVersion`. Never auto-approves.
+- `POST /api/v1/owner/document-requests/:id/submit`
+  Marks draft/uploaded checklist documents as submitted (`Pending Verification`) for Admin queue.
+- `POST /api/v1/owner/document-requests/:id/request-assistance`
+  Creates/updates WhatsApp assistance request on the existing verification case and returns official WhatsApp number + prefilled message URL.
+
+## 4. Admin Centralized Document Management (`/api/v1/platform/vehicle-document-requests/...`)
+- `GET /api/v1/platform/vehicle-document-requests?tab=...&search=...&submissionMode=...`
+  11 queue tabs (`all`, `documents_pending`, `assistance_requested`, `assigned_to_me`, `documents_received`, `pending_verification`, `correction_required`, `approved`, `rejected`, `expiring_soon`, `expired`) + 9 KPI cards.
+- `GET /api/v1/platform/vehicle-document-requests/team-members`
+  Lists active platform admin staff assignable to verification cases.
+- `GET /api/v1/platform/vehicle-document-requests/:caseId`
+  Full verification case detail (vehicle, owner, operator, checklist, version history, assistance history, timeline).
+- `POST /api/v1/platform/vehicle-document-requests/:caseId/assign`
+  Assigns/unassigns a case to an Admin team member.
+- `POST /api/v1/platform/vehicle-document-requests/:caseId/assistance-status`
+  Updates WhatsApp assistance (`In Progress`, `Documents Received`, `Uploaded by Admin`, `Sent for Verification`, `Completed`, `Cancelled`).
+- `POST /api/v1/platform/vehicle-document-requests/:caseId/attachments`
+- `GET /api/v1/platform/vehicle-document-requests/attachments/:attachmentId`
+  Admin secure vault upload & authenticated preview.
+- `POST /api/v1/platform/vehicle-document-requests/:caseId/upload-on-behalf`
+  Uploads document on behalf of owner (`ADMIN_ASSISTED_WHATSAPP` / `ADMIN_ASSISTED_EMAIL` / `ADMIN_ASSISTED_OFFLINE`) with `verificationStatus: "Pending"`.
+- `POST /api/v1/platform/vehicle-document-requests/documents/:documentId/verify`
+  Requires `platform:documents:verify` / `platform:verification:write`; checks Maker-Checker rule (`403 MAKER_CHECKER_VIOLATION` if self-approving); applies `Approved`, `Rejected`, `Correction Required`, or `Not Applicable`; recomputes case and dispatches Owner + Operator outbox notifications.
+- `GET /api/v1/platform/vehicle-document-requests/requirements`
+- `POST /api/v1/platform/vehicle-document-requests/requirements`
+- `PATCH /api/v1/platform/vehicle-document-requests/workflow-settings`
+  Configure requirement rules and official Admin WhatsApp / Maker-Checker / expiry warning policies.

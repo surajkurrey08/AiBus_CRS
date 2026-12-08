@@ -1,3 +1,5 @@
+import { RouteScheduleStops, istLocal } from "./RouteScheduleStops";
+import { PageView as Overlay } from "../../components/ui/PageView";
 import React, { useEffect, useState } from "react";
 import {
   CalendarClock,
@@ -13,7 +15,7 @@ import {
   Car,
 } from "lucide-react";
 import { api } from "../../api/client";
-import { DataTable, MiniStats, Overlay, Panel } from "../../components/index";
+import { DataTable, MiniStats, Panel } from "../../components/index";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import "../car-master/car-master.css";
 import "./car-trip-master.css";
@@ -103,6 +105,7 @@ const DEMO_TRIPS: CarTripRecord[] = [
 
 import { TripAmenitiesFields } from "../booking-counter/components/TripAmenitiesFields";
 import type { CounterTrip } from "../booking-counter/api/counter.api";
+import { VehicleDocumentStatusDrawer } from "../car-master/VehicleDocumentStatusDrawer";
 
 export function CarTripMaster({ fromTrip, onClose }: { fromTrip?: CounterTrip; onClose?: () => void } = {}) {
   const ws = useWorkspace();
@@ -127,9 +130,18 @@ export function CarTripMaster({ fromTrip, onClose }: { fromTrip?: CounterTrip; o
 
   const [cars, setCars] = useState<any[]>([]);
   const [routes, setRoutes] = useState<any[]>([]);
+  const [routeLocations,setRouteLocations]=useState<any[]>([]);
+  const [routeCities,setRouteCities]=useState<any[]>([]);
+  const [stopTimeOverrides,setStopTimeOverrides]=useState<any>(null);
+  const [complianceMap, setComplianceMap] = useState<Record<string, any>>({});
+  const [docDrawerVehicle, setDocDrawerVehicle] = useState<{ id: string; registration: string } | null>(null);
   const [selectedCarId, setSelectedCarId] = useState(fromTrip?.busId ?? "");
   const assignedVehicle = cars.find((car) => car._id === selectedCarId);
   const assignedLayout = assignedVehicle?.seatLayout as { number: string; row: number; column: number }[] | undefined;
+  const selectedCompliance = selectedCarId ? complianceMap[String(selectedCarId)] : undefined;
+  const vehicleSchedulingBlocked = Boolean(
+    !ws.demo && selectedCompliance && !selectedCompliance.availableForTrip,
+  );
   const [selectedRouteId, setSelectedRouteId] = useState(fromTrip?.routeId ?? "");
 
   const [formData, setFormData] = useState(() => {
@@ -155,6 +167,9 @@ export function CarTripMaster({ fromTrip, onClose }: { fromTrip?: CounterTrip; o
     baseFareRupees: fromTrip?.baseFarePaise == null ? 500 : fromTrip.baseFarePaise / 100,
     };
   });
+  const routeDuration=routes.find(r=>String(r._id)===selectedRouteId)?.durationMinutes;
+  useEffect(()=>{setStopTimeOverrides(null);},[selectedRouteId]);
+  useEffect(()=>{const start=Date.parse(formData.departureDate+"T"+formData.departureTime+":00+05:30");if(routeDuration>0&&Number.isFinite(start)){const arrival=istLocal(start+routeDuration*60000);setFormData(f=>({...f,arrivalDate:arrival.slice(0,10),arrivalTime:arrival.slice(11,16)}));}},[selectedRouteId,routeDuration,formData.departureDate,formData.departureTime]);
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -177,11 +192,19 @@ export function CarTripMaster({ fromTrip, onClose }: { fromTrip?: CounterTrip; o
   const loadFleetAndRoutes = async () => {
     if (ws.demo) return;
     try {
-      const [carsRes, routesRes, citiesRes] = await Promise.all([
+      const [carsRes, routesRes, citiesRes, compRes, locationsRes] = await Promise.all([
         api("/operator/cars?limit=100").catch(() => ({ data: [] })),
         api("/operator/routes?limit=100").catch(() => ({ data: [] })),
         api("/operator/area-master/cities?limit=100").catch(() => ({ data: [] })),
+        api("/operator/fleet/compliance-status").catch(() => ({ data: { vehicles: [] } })),
+        (async()=>{const points:any[]=[];let page=1;while(true){const result=await api("/operator/area-master/locations?limit=100&page="+page);if(!Array.isArray(result.data))break;points.push(...result.data);if(page>=(result.meta?.pages||1))break;page++;}return {data:points};})().catch(()=>({data:[]})),
       ]);
+      const cMap: Record<string, any> = {};
+      const compVehicles = (compRes as any)?.data?.vehicles;
+      if (Array.isArray(compVehicles)) {
+        for (const v of compVehicles) cMap[String(v.vehicleId)] = v;
+      }
+      setComplianceMap(cMap);
       const carList = carsRes.data || [];
       let routeList = routesRes.data || [];
       const cityList = citiesRes.data || [];
@@ -203,6 +226,8 @@ export function CarTripMaster({ fromTrip, onClose }: { fromTrip?: CounterTrip; o
         ];
       }
 
+      setRouteLocations(Array.isArray(locationsRes.data)?locationsRes.data:[]);
+      setRouteCities(cityList);
       setCars(carList);
       setRoutes(routeList);
 
@@ -444,6 +469,7 @@ export function CarTripMaster({ fromTrip, onClose }: { fromTrip?: CounterTrip; o
               body: JSON.stringify({
                 ...(selectedCarId ? { carId: selectedCarId, busId: selectedCarId } : {}),
                 ...(selectedRouteId ? { routeId: selectedRouteId } : {}),
+                ...(stopTimeOverrides ? {stopTimeOverrides}:{}),
                 journeyDate: date, departureAt, estimatedArrivalAt: arrivalAt, arrivalAt,
                 tripType: formData.tripType, vehicleCategory: formData.vehicleCategory,
                 carRegistration: formData.carRegistration, routeName: formData.routeName,
@@ -494,7 +520,7 @@ export function CarTripMaster({ fromTrip, onClose }: { fromTrip?: CounterTrip; o
       <Panel
         title="Car Trip Master"
         aside={
-          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          <div className="trip-header-actions">
             <button className="text-btn" onClick={loadTrips} disabled={loading}>
               <RefreshCw size={14} />
               {loading ? "Refreshing…" : "Refresh"}
@@ -673,7 +699,7 @@ export function CarTripMaster({ fromTrip, onClose }: { fromTrip?: CounterTrip; o
         <Overlay
           title={fromTrip ? "Schedule from selected trip" : "Schedule Vehicle Trip"}
           onClose={() => { if (!busy) closeSchedule(); }}
-          className="car-editor-dialog"
+          className="car-editor-dialog trip-schedule-page"
         >
           <form onSubmit={handleScheduleSubmit} className="car-editor-form">
             <div className="car-editor-body">
@@ -684,6 +710,8 @@ export function CarTripMaster({ fromTrip, onClose }: { fromTrip?: CounterTrip; o
                 </div>
               )}
 
+              <section className="trip-form-section">
+                <div className="trip-section-heading"><h3>Vehicle &amp; route</h3></div>
               <div className="car-editor-row">
                 <label>
                   Trip Type
@@ -745,13 +773,17 @@ export function CarTripMaster({ fromTrip, onClose }: { fromTrip?: CounterTrip; o
                       }}
                     >
                       <option value="">Select registered vehicle…</option>
-                      {cars.map((c) => (
-                        <option key={c._id} value={c._id}>
-                          {c.registrationNumber || c.registration} ({c.make}{" "}
-                          {c.model || c.modelName}) —{" "}
-                          {c.vehicleCategory || c.category}
-                        </option>
-                      ))}
+                      {cars.map((c) => {
+                        const cRow = complianceMap[String(c._id)];
+                        const lockHint = cRow && !cRow.availableForTrip ? ` [LOCKED: ${cRow.overallDocumentStatus}]` : "";
+                        return (
+                          <option key={c._id} value={c._id}>
+                            {c.registrationNumber || c.registration} ({c.make}{" "}
+                            {c.model || c.modelName}) —{" "}
+                            {c.vehicleCategory || c.category}{lockHint}
+                          </option>
+                        );
+                      })}
                     </select>
                   ) : (
                     <input
@@ -779,8 +811,7 @@ export function CarTripMaster({ fromTrip, onClose }: { fromTrip?: CounterTrip; o
                           setFormData((f) => ({
                             ...f,
                             routeName: `${r.source} → ${r.destination}`,
-                            ...(r.departure ? { departureTime: r.departure } : {}),
-                            ...(r.arrival ? { arrivalTime: r.arrival } : {}),
+
                           }));
                           setFormError("");
                         }
@@ -818,6 +849,9 @@ export function CarTripMaster({ fromTrip, onClose }: { fromTrip?: CounterTrip; o
               </section> : assignedVehicle && ["Mini Bus", "Bus", "Custom Car"].includes(formData.vehicleCategory) &&
                 <p role="status">Save a seat layout for this vehicle in Layouts before scheduling.</p>}
 
+              </section>
+              <section className="trip-form-section">
+                <div className="trip-section-heading"><h3>Departure &amp; arrival</h3></div>
               <div className="car-editor-row">
                 <label>
                   Departure Date
@@ -860,6 +894,10 @@ export function CarTripMaster({ fromTrip, onClose }: { fromTrip?: CounterTrip; o
                 </label>
               </div>
 
+              </section>
+              <RouteScheduleStops route={routes.find(r=>String(r._id)===selectedRouteId)} locations={routeLocations} cities={routeCities} arrival={formData.arrivalDate+"T"+formData.arrivalTime} departure={formData.departureDate+"T"+formData.departureTime} overrides={stopTimeOverrides} onChange={setStopTimeOverrides} />
+              <section className="trip-form-section">
+                <div className="trip-section-heading"><h3>Schedule &amp; fare</h3></div>
               <div className="car-editor-row">
                 <label>
                   Repeat schedule
@@ -912,13 +950,46 @@ export function CarTripMaster({ fromTrip, onClose }: { fromTrip?: CounterTrip; o
                   <p>{departureDays.map((day) => new Date(day).toISOString().slice(0, 10)).join(", ")}</p>
                 </div>
               )}
+              </section>
               {canManageAmenities && <TripAmenitiesFields value={amenities} onChange={setAmenities} disabled={busy} />}
             </div>
-            <div className="car-editor-footer">
+              {vehicleSchedulingBlocked && selectedCompliance && (
+                <div className="counter-alert error" role="alert" style={{ display: "grid", gap: 6 }}>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <AlertTriangle size={16} />
+                    <strong>
+                      Trip Scheduling Locked — {selectedCompliance.overallDocumentStatus}
+                    </strong>
+                  </div>
+                  <div style={{ fontSize: 12.5 }}>
+                    {(selectedCompliance.blockingReasons || []).join(" · ") ||
+                      "All mandatory owner documents must be approved and safety checks cleared before scheduling."}
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      onClick={() =>
+                        setDocDrawerVehicle({
+                          id: String(selectedCarId),
+                          registration: selectedCompliance.registration || formData.carRegistration,
+                        })
+                      }
+                    >
+                      View Document Status & Request Approval
+                    </button>
+                  </div>
+                </div>
+              )}
+              <div className="car-editor-footer">
               <button type="button" className="btn secondary" disabled={busy} onClick={closeSchedule}>
                 Cancel
               </button>
-              <button type="submit" className="btn primary" disabled={busy}>
+              <button
+                type="submit"
+                className="btn primary"
+                disabled={busy || vehicleSchedulingBlocked}
+              >
                 {busy ? "Scheduling…" : "Schedule Trip"}
               </button>
             </div>
@@ -959,6 +1030,15 @@ export function CarTripMaster({ fromTrip, onClose }: { fromTrip?: CounterTrip; o
             </div>
           </div>
         </Overlay>
+      )}
+      {docDrawerVehicle && (
+        <VehicleDocumentStatusDrawer
+          vehicleId={docDrawerVehicle.id}
+          registration={docDrawerVehicle.registration}
+          canWrite={ws.user.permissions.includes("fleet:write")}
+          onClose={() => setDocDrawerVehicle(null)}
+          onChanged={() => void loadFleetAndRoutes()}
+        />
       )}
     </div>
   );

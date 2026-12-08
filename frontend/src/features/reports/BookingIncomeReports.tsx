@@ -617,83 +617,140 @@ export function BookingIncomeReports() {
               </div>
             </div>
           )}
-          <div className="crs-report-toolbar">
-            <div
-              className="crs-report-preset-group"
-              role="group"
-              aria-label="Reporting period presets"
-            >
-              {(
-                [
-                  ["today", "Today"],
-                  ["date", "Specific Date"],
-                  ["range", "Custom Range"],
-                  ["month", "Monthly"],
-                  ["all", "All History"],
-                ] as [Preset, string][]
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`crs-report-preset-btn ${preset === id ? "active" : ""}`}
-                  onClick={() => applyPreset(id)}
+          <div className="crs-report-controls">
+            <div className="crs-report-toolbar">
+              <div className="crs-report-period-group">
+                <div
+                  className="crs-report-preset-group"
+                  role="group"
+                  aria-label="Reporting period presets"
                 >
-                  {label}
-                </button>
-              ))}
-            </div>
+                  {(
+                    [
+                      ["today", "Today"],
+                      ["date", "Specific Date"],
+                      ["range", "Custom Range"],
+                      ["month", "Monthly"],
+                      ["all", "All History"],
+                    ] as [Preset, string][]
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`crs-report-preset-btn ${preset === id ? "active" : ""}`}
+                      onClick={() => applyPreset(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
 
-            <div className="crs-report-export-bar">
-              <label className="crs-report-export-select">
-                <span>Export</span>
-                <select
-                  aria-label="Export report scope"
-                  value={exportScope}
-                  onChange={(e) => setExportScope(e.target.value as ExportScope)}
-                >
-                  <option value="summary">Summary</option>
-                  <option value="details">Booking details</option>
-                  <option value="agents">Agent-wise report</option>
-                  <option value="api-partners">API Partner-wise report</option>
-                </select>
-              </label>
-              <button
-                type="button"
-                className="btn secondary"
-                disabled={!!exporting || loading}
-                onClick={() => void handleExport("xlsx")}
-              >
-                <FileSpreadsheet size={15} aria-hidden="true" />
-                {exporting === "xlsx" ? "Exporting…" : "Excel (.xlsx)"}
-              </button>
-              <button
-                type="button"
-                className="btn secondary"
-                disabled={!!exporting || loading}
-                onClick={() => void handleExport("pdf")}
-              >
-                <Download size={15} aria-hidden="true" />
-                {exporting === "pdf" ? "Exporting…" : "PDF (.pdf)"}
-              </button>
-            </div>
-          </div>
+                {preset === "month" && (
+                  <label className="crs-report-inline-date">
+                    <span>Select Month (IST)</span>
+                    <input
+                      type="month"
+                      value={month}
+                      onChange={(e) => {
+                        setMonth(e.target.value);
+                        setPage(1);
+                      }}
+                    />
+                  </label>
+                )}
 
-          <div className="crs-report-filter-box">
-            <div className="crs-report-filter-head">
-              <span className="crs-report-window-pill">
-                <Calendar size={13} aria-hidden="true" />
-                {periodSummary}
-              </span>
-              {hasActiveFilter && (
+                {preset === "date" && (
+                  <label className="crs-report-inline-date">
+                    <span>Select Date (IST)</span>
+                    <input
+                      type="date"
+                      value={from}
+                      onChange={(e) => {
+                        setFrom(e.target.value);
+                        setTo(e.target.value);
+                        setPage(1);
+                      }}
+                    />
+                  </label>
+                )}
+
+                {preset === "range" && (
+                  <div className="crs-report-inline-range">
+                    <label className="crs-report-inline-date">
+                      <span>From Date (IST)</span>
+                      <input
+                        type="date"
+                        value={from}
+                        max={to}
+                        onChange={(e) => {
+                          setFrom(e.target.value);
+                          setPage(1);
+                        }}
+                      />
+                    </label>
+                    <label className="crs-report-inline-date">
+                      <span>To Date (IST)</span>
+                      <input
+                        type="date"
+                        value={to}
+                        min={from}
+                        onChange={(e) => {
+                          setTo(e.target.value);
+                          setPage(1);
+                        }}
+                      />
+                    </label>
+                  </div>
+                )}
+
+                <span className="crs-report-window-pill">
+                  <Calendar size={12} aria-hidden="true" />
+                  {periodSummary}
+                </span>
+              </div>
+
+              <div className="crs-report-export-bar">
+                {hasActiveFilter && (
+                  <button
+                    type="button"
+                    className="btn secondary crs-report-reset-btn"
+                    onClick={clearFilters}
+                  >
+                    <FilterX size={13} aria-hidden="true" /> Reset
+                  </button>
+                )}
+                <label className="crs-report-export-select">
+                  <span>Export</span>
+                  <select
+                    aria-label="Export report scope"
+                    value={exportScope}
+                    onChange={(e) => setExportScope(e.target.value as ExportScope)}
+                  >
+                    <option value="summary">Summary</option>
+                    <option value="details">Booking details</option>
+                    <option value="agents">Agent-wise report</option>
+                    <option value="api-partners">API Partner-wise report</option>
+                  </select>
+                </label>
                 <button
                   type="button"
                   className="btn secondary"
-                  onClick={clearFilters}
-                  style={{ minHeight: "30px", padding: "4px 10px", fontSize: "12px" }}
+                  disabled={!!exporting || loading}
+                  onClick={() => void handleExport("xlsx")}
                 >
-                  <FilterX size={13} aria-hidden="true" /> Reset filters
+                  <FileSpreadsheet size={14} aria-hidden="true" />
+                  {exporting === "xlsx" ? "Exporting…" : "Excel (.xlsx)"}
                 </button>
-              )}
+                <button
+                  type="button"
+                  className="btn secondary"
+                  disabled={!!exporting || loading}
+                  onClick={() => void handleExport("pdf")}
+                >
+                  <Download size={14} aria-hidden="true" />
+                  {exporting === "pdf" ? "Exporting…" : "PDF (.pdf)"}
+                </button>
+              </div>
             </div>
 
             <div className="crs-report-filters">
@@ -873,68 +930,6 @@ export function BookingIncomeReports() {
                 />
               </label>
             </div>
-
-            {preset === "month" && (
-              <div className="crs-report-date-inputs">
-                <label>
-                  Select Month (IST)
-                  <input
-                    type="month"
-                    value={month}
-                    onChange={(e) => {
-                      setMonth(e.target.value);
-                      setPage(1);
-                    }}
-                  />
-                </label>
-              </div>
-            )}
-
-            {preset === "date" && (
-              <div className="crs-report-date-inputs">
-                <label>
-                  Select Date (IST)
-                  <input
-                    type="date"
-                    value={from}
-                    onChange={(e) => {
-                      setFrom(e.target.value);
-                      setTo(e.target.value);
-                      setPage(1);
-                    }}
-                  />
-                </label>
-              </div>
-            )}
-
-            {preset === "range" && (
-              <div className="crs-report-date-inputs">
-                <label>
-                  From Date (IST)
-                  <input
-                    type="date"
-                    value={from}
-                    max={to}
-                    onChange={(e) => {
-                      setFrom(e.target.value);
-                      setPage(1);
-                    }}
-                  />
-                </label>
-                <label>
-                  To Date (IST)
-                  <input
-                    type="date"
-                    value={to}
-                    min={from}
-                    onChange={(e) => {
-                      setTo(e.target.value);
-                      setPage(1);
-                    }}
-                  />
-                </label>
-              </div>
-            )}
           </div>
 
           {error && <div role="alert" className="crs-report-error">{error}</div>}

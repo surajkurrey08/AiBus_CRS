@@ -4,6 +4,14 @@ import { requestCancellation } from "../services/cancellation.service.js";
 import { Router, type Request, type Response } from "express";
 
 import mongoose from "mongoose";
+import { reserveRegistration } from "../modules/owner-panel/services/owner-connections.service.js";
+import { assertVehicleDocumentAndSafetyForScheduling } from "../modules/owner-panel/services/vehicle-doc-compliance.service.js";
+import {
+  assignOwnerToExistingOperatorVehicle,
+  ensureVerificationCaseForVehicle,
+  resolveOrRegisterOwnerForOperatorVehicle,
+} from "../modules/owner-panel/services/vehicle-doc-workflow.service.js";
+import { assignOwnerToVehicleSchema } from "../modules/owner-panel/validators/vehicle-document-workflow.schemas.js";
 
 import { z } from "zod";
 
@@ -11,7 +19,8 @@ import multer from "multer";
 
 import { fileTypeFromBuffer } from "file-type";
 
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { storeVehiclePhoto, discardVehiclePhoto } from "../services/vehicle-image-storage.js";
 
 import { join } from "node:path";
 
@@ -207,10 +216,89 @@ function registerCrud(
       const input = schema.parse(req.body);
       if (validate) await validate(req, input);
       let created: any;
+      let verificationCase: any = null;
       await mongoose.connection.transaction(async (session) => {
-        [created] = await model.create([{ ...input, ...tenant(req) }], {
-          session,
-        });
+        const createdId = new mongoose.Types.ObjectId();
+        const { ownerAssignment, requireDocumentVerification, ...recordPayload } = input as any;
+        if (["Car", "Bus"].includes(model.modelName)) {
+          await reserveRegistration(
+            recordPayload.registration || recordPayload.registrationNumber,
+            createdId,
+            model.modelName as "Car" | "Bus",
+            session,
+          );
+        }
+        let ownerLinks: Record<string, unknown> = {};
+        let resolvedOwner: any = null;
+        if (
+          model.modelName === "Car" &&
+          ownerAssignment &&
+          ownerAssignment.mode !== "none"
+        ) {
+          resolvedOwner = await resolveOrRegisterOwnerForOperatorVehicle(
+            String(tenant(req).operatorId),
+            ownerAssignment,
+            session,
+          );
+          if (resolvedOwner) {
+            ownerLinks = {
+              ownerProfileId: resolvedOwner.profile._id,
+              ownerId: resolvedOwner.fleetOwner._id,
+            };
+          }
+        }
+        [created] = await model.create(
+          [{ ...recordPayload, ...ownerLinks, ...tenant(req), _id: createdId }],
+          { session },
+        );
+        if (model.modelName === "Car" && resolvedOwner) {
+          const [assignment] = await M.VehicleAssignment.create(
+            [
+              {
+                ownerProfileId: resolvedOwner.profile._id,
+                fleetOwnerId: resolvedOwner.fleetOwner._id,
+                operatorId: tenant(req).operatorId,
+                vehicleId: created._id,
+                vehicleKind: "Car",
+                vehicleRegistration:
+                  created.registrationNumber || created.registration,
+                startDate: new Date(),
+                status: "Active",
+                assignedBy: req.auth.userId,
+              },
+            ],
+            { session },
+          );
+          verificationCase = await ensureVerificationCaseForVehicle(
+            {
+              vehicle: created.toObject(),
+              vehicleKind: "Car",
+              operatorId: tenant(req).operatorId,
+              ownerProfileId: resolvedOwner.profile._id,
+              assignmentId: assignment._id,
+              actorId: req.auth.userId,
+              actorRole: req.auth.role,
+              requestId: req.requestId,
+            },
+            session,
+          );
+        } else if (
+          ["Car", "Bus"].includes(model.modelName) &&
+          requireDocumentVerification === true
+        ) {
+          verificationCase = await ensureVerificationCaseForVehicle(
+            {
+              vehicle: created.toObject(),
+              vehicleKind: model.modelName as "Car" | "Bus",
+              operatorId: tenant(req).operatorId,
+              ownerProfileId: created.ownerProfileId || null,
+              actorId: req.auth.userId,
+              actorRole: req.auth.role,
+              requestId: req.requestId,
+            },
+            session,
+          );
+        }
         await audit(
           req,
           `${path.slice(1)}.create`,
@@ -218,7 +306,14 @@ function registerCrud(
           session,
         );
       });
-      ok(res, created, undefined, 201);
+      const outObj =
+        typeof created.toObject === "function" ? created.toObject() : created;
+      ok(
+        res,
+        verificationCase ? { ...outObj, verificationCase } : outObj,
+        undefined,
+        201,
+      );
     }),
   );
   router.patch(
@@ -230,6 +325,7 @@ function registerCrud(
       const input = schema.partial().parse(req.body);
       if (!Object.keys(input).length)
         fail(400, "EMPTY_UPDATE", "Provide fields to update");
+      if (["Car", "Bus"].includes(model.modelName) && existing.ownerProfileId && ["registration", "registrationNumber", "ownerId", "ownerProfileId"].some(key => key in input && String(input[key]) !== String(existing[key]))) fail(403, "OWNER_REVIEW_REQUIRED", "Ownership and registration changes require administrator review");
       if (validate) await validate(req, { ...existing, ...input }, existing);
       let updated: any;
       await mongoose.connection.transaction(async (session) => {
@@ -246,6 +342,7 @@ function registerCrud(
             "LAYOUT_CAPACITY_LOCKED",
             "Seat capacity cannot change while a bus layout exists",
           );
+        if (["Car", "Bus"].includes(model.modelName) && (input.registration || input.registrationNumber)) await reserveRegistration(input.registrationNumber || input.registration, existing._id, model.modelName as "Car" | "Bus", session);
         updated = await model.findOneAndUpdate(
           { _id: recordId, ...tenant(req) },
           { $set: input, $inc: { __v: 1 } },
@@ -518,6 +615,23 @@ export function operatorRouter(config: Config) {
     });
     ok(res, { id: recordId });
   }));
+  router.post(
+    "/cars/:id/assign-owner",
+    permit("fleet:write"),
+    asyncRoute(async (req, res) => {
+      const input = assignOwnerToVehicleSchema.parse(req.body);
+      ok(
+        res,
+        await assignOwnerToExistingOperatorVehicle(
+          String(tenant(req).operatorId),
+          parseId(req),
+          input,
+          req.auth,
+          req.requestId,
+        ),
+      );
+    }),
+  );
   router.put(
     "/cars/:id/layout",
     permit("fleet:write"),
@@ -655,21 +769,19 @@ export function operatorRouter(config: Config) {
           "Only JPEG, PNG and WebP images are supported",
         );
       const name = `${randomUUID()}.${type!.ext}`;
-      const directory = join(config.UPLOAD_DIR, req.auth.operatorId!);
-      await mkdir(directory, { recursive: true });
-      const path = join(directory, name);
-      await writeFile(path, req.file!.buffer, { flag: "wx" });
+      const photo = await storeVehiclePhoto(config, req.auth.operatorId!, name, req.file!.buffer);
       try {
-        await M.Bus.updateOne(
-          { _id: busId, ...tenant(req) },
-          { $push: { images: name } },
+        const saved = await M.Bus.updateOne(
+          { _id: busId, ...tenant(req), $expr: { $lt: [{ $size: { $ifNull: ["$images", []] } }, 10] } },
+          { $push: { images: photo.source, imageAssets: photo } },
         );
-        await audit(req, "bus.image.upload", busId);
+        if (!saved.modifiedCount) fail(409, "IMAGE_LIMIT", "Image limit reached or vehicle changed. Refresh and retry.");
       } catch (error) {
-        await unlink(path);
+        await discardVehiclePhoto(config, req.auth.operatorId!, photo).catch(() => {});
         throw error;
       }
-      ok(res, { imageId: name }, undefined, 201);
+      await audit(req, "bus.image.upload", busId);
+      ok(res, { imageId: name, url: photo.provider === "cloudinary" ? photo.source : undefined }, undefined, 201);
     }),
   );
   router.get(
@@ -681,6 +793,8 @@ export function operatorRouter(config: Config) {
           .string()
           .regex(/^[a-f\d-]{36}\.(jpg|png|webp)$/)
           .parse(req.params.image);
+      const cloudPhoto = (Array.isArray(bus.imageAssets) ? bus.imageAssets : []).find((photo: any) => photo.provider === "cloudinary" && photo.publicId?.endsWith(`/${name.split(".")[0]}`));
+      if (cloudPhoto?.source && /^https:\/\/res\.cloudinary\.com\//.test(cloudPhoto.source)) return res.redirect(cloudPhoto.source);
       if (!(bus.images as string[]).includes(name))
         fail(404, "NOT_FOUND", "Image not found");
       const bytes = await readFile(
@@ -700,6 +814,39 @@ export function operatorRouter(config: Config) {
     async (req, input) => {
       if (input.source.toLowerCase() === input.destination.toLowerCase())
         fail(400, "INVALID_ROUTE", "Source and destination must differ");
+
+      let previousKm = 0, previousMinutes = 0;
+      for (const stop of input.viaStops || []) {
+        if (stop.distanceKm < previousKm || stop.durationMinutes < previousMinutes ||
+            (input.distanceKm != null && stop.distanceKm > input.distanceKm) ||
+            stop.durationMinutes > input.durationMinutes) {
+          fail(400, "INVALID_ROUTE_SEGMENTS", "Via stop offsets must increase along the route and stay within total distance and duration");
+        }
+        previousKm = stop.distanceKm;
+        previousMinutes = stop.durationMinutes;
+      }
+
+      const pathNames = [input.source, ...(input.viaStops || []).map((v: any) => v.city), input.destination].map((name: string) => name.trim().toLowerCase());
+      for (const side of ["boarding", "dropping"] as const) {
+        const selected = input[side] || [];
+        const ids = selected.filter((point: any) => point.locationId).map((point: any) => String(point.locationId));
+        if (new Set(ids).size !== ids.length) fail(400, "DUPLICATE_ROUTE_POINT", "Select each saved point only once per boarding or dropping list");
+        const locations: any[] = ids.length ? await M.AreaLocation.find({ ...tenant(req), _id: { $in: ids }, status: "Active" }).lean() : [];
+        const cityRows: any[] = locations.length ? await M.City.find({ ...tenant(req), _id: { $in: locations.map(loc => loc.cityId) }, status: "Active" }).lean() : [];
+        const cityNames = new Map(cityRows.map(city => [String(city._id), city.name.trim().toLowerCase()]));
+        const rank = new Map<string, number>();
+        for (const point of selected) {
+          if (!point.locationId) continue;
+          const location = locations.find(loc => String(loc._id) === String(point.locationId));
+          const cityName = location ? cityNames.get(String(location.cityId)) : undefined;
+          const order = cityName == null ? -1 : pathNames.indexOf(cityName);
+          if (!location || order < 0 || (side === "boarding" ? order === pathNames.length - 1 || !["Pickup", "Both"].includes(location.usage) : order === 0 || !["Drop", "Both"].includes(location.usage))) fail(400, "INVALID_ROUTE_POINT", "Select active pickup/drop points belonging to cities on this route");
+          point.name = location!.name;
+          point.address = location!.address;
+          rank.set(String(point.locationId), order);
+        }
+        selected.sort((a: any, b: any) => (a.locationId ? rank.get(String(a.locationId))! : side === "boarding" ? 0 : pathNames.length - 1) - (b.locationId ? rank.get(String(b.locationId))! : side === "boarding" ? 0 : pathNames.length - 1));
+      }
 
       const ensureCityId = async (cityName: string) => {
         const trimmed = cityName.trim();
@@ -760,7 +907,7 @@ export function operatorRouter(config: Config) {
     "routes:write",
     [],
     async (req, input) => {
-      await owned(M.Bus, req, input.busId);
+      const bus: any = await owned(M.Bus, req, input.busId);
       await owned(M.Route, req, input.routeId);
       if (input.endDate < input.startDate)
         fail(
@@ -770,6 +917,12 @@ export function operatorRouter(config: Config) {
         );
       if (!input.daysOfWeek.length && !input.specialDates.length)
         fail(400, "EMPTY_SCHEDULE", "Select weekdays or special dates");
+      await mongoose.connection.transaction(async (session) => {
+        await assertVehicleDocumentAndSafetyForScheduling(bus, session, {
+          departureAt: new Date(`${input.startDate}T00:00:00+05:30`),
+          arrivalAt: new Date(`${input.endDate}T23:59:59+05:30`),
+        });
+      });
     },
   );
   router.get(
@@ -833,17 +986,37 @@ export function operatorRouter(config: Config) {
     permit("routes:write"),
     asyncRoute(async (req, res) => {
       const tripId = parseId(req);
-      const trip = await M.Trip.findOneAndUpdate(
-        {
+      let trip: any = null;
+      await mongoose.connection.transaction(async (session) => {
+        const existing: any = await M.Trip.findOne({
           _id: tripId,
           ...tenant(req),
           status: "Draft",
           departureAt: { $gt: new Date() },
-        },
-        { $set: { status: "Scheduled", bookingOpen: true } },
-        { new: true },
-      );
-      if (!trip) fail(404, "NOT_FOUND", "Trip not found");
+        }).session(session);
+        if (!existing) fail(404, "NOT_FOUND", "Trip not found");
+        const vehId = existing.carId || existing.busId;
+        if (vehId) {
+          const car = await M.Car.findById(vehId).session(session).lean();
+          const bus = !car ? await M.Bus.findById(vehId).session(session).lean() : null;
+          if (car || bus) {
+            await assertVehicleDocumentAndSafetyForScheduling(car || bus, session, {
+              departureAt: existing.departureAt,
+              arrivalAt: existing.arrivalAt || existing.departureAt,
+            });
+          }
+        }
+        trip = await M.Trip.findOneAndUpdate(
+          {
+            _id: tripId,
+            ...tenant(req),
+            status: "Draft",
+            departureAt: { $gt: new Date() },
+          },
+          { $set: { status: "Scheduled", bookingOpen: true } },
+          { new: true, session },
+        );
+      });
       ok(res, trip);
     }),
   );
@@ -852,11 +1025,41 @@ export function operatorRouter(config: Config) {
     permit("routes:write"),
     asyncRoute(async (req, res) => {
       const tripId = parseId(req);
-      const trip = await M.Trip.findOneAndUpdate({
-        _id: tripId, ...tenant(req), status: "Scheduled",
-        inventoryOwner: "internal", departureAt: { $gt: new Date() },
-      }, { $set: { bookingOpen: true }, $inc: { __v: 1 } }, { new: true });
-      if (!trip) return fail(409, "TRIP_CLOSED", "Only upcoming scheduled trips can reopen sales");
+      let trip: any = null;
+      await mongoose.connection.transaction(async (session) => {
+        const existing: any = await M.Trip.findOne({
+          _id: tripId,
+          ...tenant(req),
+          status: "Scheduled",
+          inventoryOwner: "internal",
+          departureAt: { $gt: new Date() },
+        }).session(session);
+        if (!existing) {
+          fail(409, "TRIP_CLOSED", "Only upcoming scheduled trips can reopen sales");
+        }
+        const vehId = existing.carId || existing.busId;
+        if (vehId) {
+          const car = await M.Car.findById(vehId).session(session).lean();
+          const bus = !car ? await M.Bus.findById(vehId).session(session).lean() : null;
+          if (car || bus) {
+            await assertVehicleDocumentAndSafetyForScheduling(car || bus, session, {
+              departureAt: existing.departureAt,
+              arrivalAt: existing.arrivalAt || existing.departureAt,
+            });
+          }
+        }
+        trip = await M.Trip.findOneAndUpdate(
+          {
+            _id: tripId,
+            ...tenant(req),
+            status: "Scheduled",
+            inventoryOwner: "internal",
+            departureAt: { $gt: new Date() },
+          },
+          { $set: { bookingOpen: true }, $inc: { __v: 1 } },
+          { new: true, session },
+        );
+      });
       ok(res, trip);
     }),
   );

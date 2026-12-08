@@ -102,70 +102,27 @@ describe("Operator Car Trip Master Scheduling Integration", () => {
     await mongo.stop();
   });
 
-  it("provisions a separate owner session and preserves trip ownership after vehicle reassignment", async () => {
-    const auth = `Bearer ${token}`;
-    const first = await M.FleetOwner.create({ operatorId: operator._id, name: "Vehicle Owner A" });
-    const password = "SecureOwner123!";
-    const register = (body: { ownerId?: string; name?: string; email: string }) =>
-      request(app).post("/api/v1/operator/vehicle-owners").set("Authorization", auth).send({ ...body, password });
-    const firstEmail = "owner-a@carcrs.test";
-    const firstLogin = await register({ ownerId: String(first._id), email: firstEmail });
-    expect(firstLogin.status).toBe(201);
-    const secondEmail = "owner-b@carcrs.test";
-    const second = await register({ name: "Vehicle Owner B", email: secondEmail });
-    expect(second.status).toBe(201);
-    const ownerA = firstLogin.body.data.id, ownerB = second.body.data.id;
-    const foreign = await M.Operator.create({ company: "Other fleet", email: "other-fleet@carcrs.test", status: "approved" });
-    const foreignOwner = await M.FleetOwner.create({ operatorId: foreign._id, name: "Foreign owner" });
-    const assign = (ownerId: string | null, expectedOwnerId: string | null) =>
-      request(app).patch(`/api/v1/operator/cars/${carSedan._id}/owner`).set("Authorization", auth)
-        .send({ ownerId, expectedOwnerId });
-    expect((await assign(String(foreignOwner._id), null)).status).toBe(404);
-    expect((await assign(ownerA, null)).status).toBe(200);
-    const schedule = (day: string) => request(app).post("/api/v1/operator/trips").set("Authorization", auth).send({
-      carId: String(carSedan._id), routeId: String(route._id), journeyDate: day,
-      departureAt: `${day}T08:00:00+05:30`, arrivalAt: `${day}T12:00:00+05:30`, baseFarePaise: 45000,
-    });
-    const before = await schedule("2031-12-09");
-    expect(before.status).toBe(201);
-    expect((await assign(ownerB, null)).status).toBe(409);
-    expect((await assign(ownerB, ownerA)).status).toBe(200);
-    const assigned = (ownerId: string) => request(app)
-      .get(`/api/v1/operator/vehicle-owners/${ownerId}/vehicles`)
-      .set("Authorization", auth);
-    const assignedB = await assigned(ownerB);
-    expect(assignedB.status).toBe(200);
-    expect(assignedB.body.data).toEqual([expect.objectContaining({
-      id: String(carSedan._id),
-      registration: carSedan.registrationNumber,
-      capacity: 4,
-    })]);
-    const assignedA = await assigned(ownerA);
-    expect(assignedA.status).toBe(200);
-    expect(assignedA.body.data).toEqual([]);
-    expect((await assigned(String(foreignOwner._id))).status).toBe(404);
-    const after = await schedule("2031-12-10");
-    expect(after.status).toBe(201);
-    const login = (email: string) => request(app).post("/api/v1/auth/login").set("X-Aibus-Client", "owner")
-      .set("Origin", "http://127.0.0.1:5177").send({ email, password });
-    const a = await login(firstEmail), b = await login(secondEmail);
-    expect(a.status).toBe(200);
-    expect(b.status).toBe(200);
-    expect(a.headers["set-cookie"][0]).toContain("aibus_owner_refresh=");
-    const aToken = `Bearer ${a.body.data.accessToken}`, bToken = `Bearer ${b.body.data.accessToken}`;
-    const overview = "/api/v1/owner/overview?from=2031-12-09&to=2031-12-10";
-    const viewA = await request(app).get(overview).set("Authorization", aToken);
-    const viewB = await request(app).get(overview).set("Authorization", bToken);
-    expect(viewA.status).toBe(200);
-    expect(viewA.body.data.vehicles).toEqual([]);
-    expect(viewA.body.data.trips).toEqual([expect.objectContaining({ id: before.body.data._id, capacity: 4, bookedSeats: 0 })]);
-    expect(viewB.body.data.vehicles).toEqual([expect.objectContaining({ id: String(carSedan._id) })]);
-    expect(viewB.body.data.trips).toEqual([expect.objectContaining({ id: after.body.data._id })]);
-    expect(viewB.body.data.trips[0]).not.toHaveProperty("seats");
-    expect((await request(app).get(overview + `&ownerId=${ownerB}`).set("Authorization", aToken)).status).toBe(400);
-    expect((await request(app).get("/api/v1/operator/cars").set("Authorization", bToken)).status).toBe(403);
-    expect((await request(app).get(overview).set("Authorization", auth)).status).toBe(403);
-    expect((await request(app).post("/api/v1/auth/login").send({ email: firstEmail, password })).status).toBe(403);
+  it("detects via-city point times and persists editable timings across midnight", async()=>{
+    const city:any=await M.City.create({operatorId:operator._id,name:"Intermediate",state:"MH",country:"India",key:"intermediate|mh|india",status:"Active"});
+    const point:any=await M.AreaLocation.create({operatorId:operator._id,cityId:city._id,name:"Highway",usage:"Both",status:"Active"});
+    const timedRoute:any=await M.Route.create({operatorId:operator._id,source:"Raipur",destination:"Bilaspur",durationMinutes:240,status:"Active",viaStops:[{city:"Intermediate",distanceKm:80,durationMinutes:120}],boarding:[{name:"Start"},{name:"Highway",locationId:point._id}],dropping:[{name:"End"}]});
+    const input={carId:String(carSedan._id),routeId:String(timedRoute._id),journeyDate:"2034-12-10",departureAt:"2034-12-10T23:00:00+05:30",baseFarePaise:45000,stopTimeOverrides:{boarding:[0,150],dropping:[240]}};
+    const created=await request(app).post("/api/v1/operator/trips").set("Authorization",`Bearer ${token}`).send(input);
+    expect(created.status).toBe(201);
+    expect(created.body.data.boarding[1].time).toBe("01:30");
+    expect(created.body.data.boarding[1].scheduledAt).toBe("2034-12-10T20:00:00.000Z");
+    expect(created.body.data.dropping[0].time).toBe("03:00");
+    const invalid=await request(app).post("/api/v1/operator/trips").set("Authorization",`Bearer ${token}`).send({...input,journeyDate:"2034-12-12",departureAt:"2034-12-12T23:00:00+05:30",stopTimeOverrides:{boarding:[0,300],dropping:[240]}});
+    expect(invalid.status).toBe(400);
+  });
+
+  it("requires Admin onboarding and owner confirmation instead of operator account creation or reassignment", async () => {
+    const denied = await request(app).post("/api/v1/operator/vehicle-owners").set("Authorization", `Bearer ${token}`).send({ name: "Vehicle Owner", email: "owner@carcrs.test", password: "1234" });
+    expect(denied.status).toBe(403);
+    expect(denied.body.error.code).toBe("ADMIN_OWNER_CREATION_REQUIRED");
+    const assign = await request(app).patch(`/api/v1/operator/cars/${carSedan._id}/owner`).set("Authorization", `Bearer ${token}`).send({ ownerId: null, expectedOwnerId: null });
+    expect(assign.status).toBe(403);
+    expect((await M.Car.findById(carSedan._id))?.ownerId).toBeFalsy();
   });
 
   it("persists amenities and reschedules an empty departure using its current version", async () => {
@@ -178,6 +135,8 @@ describe("Operator Car Trip Master Scheduling Integration", () => {
     const created = await request(app).post("/api/v1/operator/trips").set("Authorization", auth).send(payload);
     expect(created.status).toBe(201);
     expect(created.body.data.amenities).toEqual(payload.amenities);
+    expect(created.body.data.boarding[0].time).toBe("08:00");
+    expect(created.body.data.dropping[0].time).toBe("12:00");
     const path = `/api/v1/operator/trips/${created.body.data._id}`;
     const updated = await request(app).patch(`${path}/amenities`).set("Authorization", auth)
       .send({ amenities: ["AC", "Wi-Fi"], expectedVersion: 0 });
@@ -189,6 +148,9 @@ describe("Operator Car Trip Master Scheduling Integration", () => {
     const changed = await request(app).patch(`${path}/schedule`).set("Authorization", auth)
       .send({ ...timing, expectedVersion: 1 });
     expect(changed.status).toBe(200);
+    const shifted:any=await M.Trip.findById(created.body.data._id).lean();
+    expect(shifted.boarding[0].time).toBe("09:00");
+    expect(shifted.dropping[0].time).toBe("13:00");
     expect(changed.body.data).toMatchObject({ departureAt: "2031-12-02T03:30:00.000Z", version: 2 });
     const saved = await request(app).get(path).set("Authorization", auth);
     expect(saved.body.data.amenities).toEqual(["AC", "Wi-Fi"]);
@@ -505,169 +467,20 @@ describe("Operator Car Trip Master Scheduling Integration", () => {
     );
   });
 
-  it("allows an active vehicle owner to search and book only their own assigned car trips", async () => {
-    const ownerRes = await request(app)
-      .post("/api/v1/operator/vehicle-owners")
-      .set("Authorization", `Bearer ${token}`)
-      .send({
-        name: "Fleet Owner Counter",
-        email: "owner.counter@carcrs.test",
-        password: "Owner-pass-123!",
-      });
-    expect(ownerRes.status).toBe(201);
+  it("keeps owner booking APIs view-only while operators and agents retain their own booking/cancellation flows", async () => {
+    const profile = await M.OwnerProfile.create({ name: "Fleet Owner", email: "owner.counter@carcrs.test" });
+    const fleetOwner = await M.FleetOwner.create({ operatorId: operator._id, ownerProfileId: profile._id, name: profile.name, email: profile.email });
+    await M.User.create({ operatorId: operator._id, fleetOwnerId: fleetOwner._id, ownerProfileId: profile._id, name: profile.name, email: profile.email, role: "vehicle_owner", active: true, passwordHash: await hashPassword("1234") });
+    await M.Car.updateOne({ _id: carMuv._id }, { $set: { ownerId: fleetOwner._id, ownerProfileId: profile._id } });
+    const created = await request(app).post("/api/v1/operator/trips").set("Authorization", `Bearer ${token}`).send({ carId: String(carMuv._id), routeId: String(route._id), journeyDate: "2030-12-12", departureAt: "2030-12-12T09:00:00+05:30", estimatedArrivalAt: "2030-12-12T12:00:00+05:30", tripType: "ONE_WAY", baseFareRupees: 400, status: "Scheduled" });
+    expect(created.status).toBe(201); const ownedTripId = created.body.data._id;
+    const login = await request(app).post("/api/v1/auth/login").set("X-Aibus-Client", "owner").send({ email: profile.email, password: "1234" });
+    expect(login.status).toBe(200); const ownerToken = login.body.data.accessToken;
+    expect((await request(app).get("/api/v1/owner/trips?from=2030-12-12&to=2030-12-12").set("Authorization", `Bearer ${ownerToken}`)).status).toBe(200);
+    expect((await request(app).get("/api/v1/owner/counter/trips").set("Authorization", `Bearer ${ownerToken}`)).status).toBe(403);
+    expect((await request(app).post("/api/v1/owner/counter/bookings").set("Authorization", `Bearer ${ownerToken}`).send({})).status).toBe(403);
 
-    const assignRes = await request(app)
-      .patch(`/api/v1/operator/cars/${carMuv._id}/owner`)
-      .set("Authorization", `Bearer ${token}`)
-      .send({ ownerId: ownerRes.body.data.id, expectedOwnerId: null });
-    expect(assignRes.status).toBe(200);
-
-    const muvTripRes = await request(app)
-      .post("/api/v1/operator/trips")
-      .set("Authorization", `Bearer ${token}`)
-      .send({
-        carId: String(carMuv._id),
-        routeId: String(route._id),
-        journeyDate: "2030-12-12",
-        departureAt: "2030-12-12T09:00:00+05:30",
-        estimatedArrivalAt: "2030-12-12T12:00:00+05:30",
-        tripType: "ONE_WAY",
-        baseFareRupees: 400,
-        status: "Scheduled",
-      });
-    expect(muvTripRes.status).toBe(201);
-    const ownedTripId = muvTripRes.body.data._id;
-
-    await request(app)
-      .post("/api/v1/operator/trips")
-      .set("Authorization", `Bearer ${token}`)
-      .send({
-        carId: String(carSedan._id),
-        routeId: String(route._id),
-        journeyDate: "2030-12-12",
-        departureAt: "2030-12-12T13:00:00+05:30",
-        estimatedArrivalAt: "2030-12-12T16:00:00+05:30",
-        tripType: "ONE_WAY",
-        baseFareRupees: 400,
-        status: "Scheduled",
-      });
-
-    const ownerLogin = await request(app)
-      .post("/api/v1/auth/login")
-      .set("X-Aibus-Client", "owner")
-      .send({ email: "owner.counter@carcrs.test", password: "Owner-pass-123!" });
-    expect(ownerLogin.status).toBe(200);
-    const ownerToken = ownerLogin.body.data.accessToken;
-
-    const tripsRes = await request(app)
-      .get("/api/v1/owner/counter/trips?from=Raipur&to=Bilaspur&journeyDate=2030-12-12")
-      .set("Authorization", `Bearer ${ownerToken}`);
-    expect(tripsRes.status).toBe(200);
-    expect(tripsRes.body.data).toHaveLength(1);
-    expect(tripsRes.body.data[0].id).toBe(ownedTripId);
-
-    const holdRes = await request(app)
-      .post(`/api/v1/owner/counter/trips/${ownedTripId}/holds`)
-      .set("Authorization", `Bearer ${ownerToken}`)
-      .send({ seats: ["FP"] });
-    expect(holdRes.status).toBe(201);
-
-    const quoteRes = await request(app)
-      .post(`/api/v1/owner/counter/trips/${ownedTripId}/quote`)
-      .set("Authorization", `Bearer ${ownerToken}`)
-      .send({ seats: ["FP"], holdId: holdRes.body.data.holdId });
-    expect(quoteRes.status).toBe(200);
-
-    const bookingRes = await request(app)
-      .post("/api/v1/owner/counter/bookings")
-      .set("Authorization", `Bearer ${ownerToken}`)
-      .set("Idempotency-Key", "owner-booking-key-123456")
-      .send({
-        tripId: ownedTripId,
-        holdId: holdRes.body.data.holdId,
-        quoteId: quoteRes.body.data.quoteId,
-        passengers: [
-          {
-            seat: "FP",
-            name: "Rohan Verma",
-            phone: "9876543210",
-            boarding: "Raipur Station",
-            dropping: "Bilaspur Stand",
-          },
-        ],
-        contact: { phone: "9876543210" },
-      });
-    expect(bookingRes.status).toBe(201);
-
-    const confirmRes = await request(app)
-      .post(`/api/v1/owner/counter/bookings/${bookingRes.body.data._id}/confirm-direct`)
-      .set("Authorization", `Bearer ${ownerToken}`);
-    expect(confirmRes.status).toBe(200);
-    expect(confirmRes.body.data.status).toBe("Confirmed");
-    expect(confirmRes.body.data.pnr).toBeTruthy();
-    const history = await request(app)
-      .get("/api/v1/owner/booking-records?from=2020-01-01&to=2039-12-31")
-      .set("Authorization", `Bearer ${ownerToken}`);
-    expect(history.status).toBe(200);
-    expect(history.body.data.bookings).toHaveLength(1);
-    expect(history.body.data.bookings[0]).toMatchObject({
-      pnr: confirmRes.body.data.pnr,
-      actor: { channel: "owner", name: "Fleet Owner Counter" },
-      passengers: [{ name: "Rohan Verma", seat: "FP" }],
-    });
-    expect(history.body.data.totals[0]).toMatchObject({ count: 1, confirmed: 1 });
-    expect(history.body.data.bookings[0]).not.toHaveProperty("commissionPaise");
-    const allHistory = await request(app)
-      .get("/api/v1/owner/booking-records?page=1")
-      .set("Authorization", `Bearer ${ownerToken}`);
-    expect(allHistory.status).toBe(200);
-    expect(allHistory.body.data.bookings.map((row: any) => row.id))
-      .toEqual(history.body.data.bookings.map((row: any) => row.id));
-    const incompleteDates = await request(app)
-      .get("/api/v1/owner/booking-records?from=2020-01-01")
-      .set("Authorization", `Bearer ${ownerToken}`);
-    expect(incompleteDates.status).toBe(400);
-    const operatorSeats = await request(app)
-      .get(`/api/v1/operator/trips/${ownedTripId}/seats`)
-      .set("Authorization", `Bearer ${token}`);
-    expect(operatorSeats.status).toBe(200);
-    expect(operatorSeats.body.data.seats.find((seat: { number: string }) => seat.number === "FP"))
-      .toMatchObject({ bookedByChannel: "owner", bookedByName: "Vehicle Owner · Fleet Owner Counter" });
-
-    // Unassigned sedan trip must stay hidden & forbidden from this owner
-    const sedanTrip = await M.Trip.findOne({ carId: carSedan._id, journeyDate: "2030-12-12" }).lean();
-    const otherSeatsRes = await request(app)
-      .get(`/api/v1/owner/counter/trips/${sedanTrip!._id}/seats`)
-      .set("Authorization", `Bearer ${ownerToken}`);
-    expect(otherSeatsRes.status).toBe(404);
-
-    // Operator fare-editing endpoints remain blocked for vehicle_owner
-    const fareEditRes = await request(app)
-      .patch(`/api/v1/operator/trips/${ownedTripId}/seat-fares`)
-      .set("Authorization", `Bearer ${ownerToken}`)
-      .send({ seatFares: { FP: 100000 } });
-    expect(fareEditRes.status).toBe(403);
-
-    // Owner cancels confirmed booking -> seat FP becomes available and can be rebooked
-    const ownerCancelRes = await request(app)
-      .post(`/api/v1/owner/bookings/${bookingRes.body.data._id}/cancel`)
-      .set("Authorization", `Bearer ${ownerToken}`)
-      .send({ reason: "Owner passenger changed plan" });
-    expect(ownerCancelRes.status).toBe(200);
-    expect(ownerCancelRes.body.data).toMatchObject({
-      status: "Cancelled",
-      releasedSeats: ["FP"],
-    });
-
-    const ownerSeatsAfterCancel = await request(app)
-      .get(`/api/v1/owner/counter/trips/${ownedTripId}/seats`)
-      .set("Authorization", `Bearer ${ownerToken}`);
-    expect(ownerSeatsAfterCancel.status).toBe(200);
-    expect(
-      ownerSeatsAfterCancel.body.data.seats.find((s: { number: string }) => s.number === "FP")?.state,
-    ).toBe("available");
-
-    // Rebook the cancelled FP seat via Operator, then Operator cancels and frees FP again
+    // Operator books and cancels its own FP seat.
     const opHold = await request(app)
       .post(`/api/v1/operator/trips/${ownedTripId}/holds`)
       .set("Authorization", `Bearer ${token}`)
@@ -797,21 +610,12 @@ describe("Operator Car Trip Master Scheduling Integration", () => {
       .post(`/api/v1/owner/bookings/${opOnlyBooking.body.data._id}/cancel`)
       .set("Authorization", `Bearer ${ownerToken}`)
       .send({ reason: "Owner should not cancel operator booking" });
-    expect(ownerCancelOpAttempt.status).toBe(404);
+    expect(ownerCancelOpAttempt.status).toBe(403);
 
     const ownerTripBookingsRes = await request(app)
       .get(`/api/v1/owner/counter/trips/${ownedTripId}/bookings`)
       .set("Authorization", `Bearer ${ownerToken}`);
-    expect(ownerTripBookingsRes.status).toBe(200);
-    expect(ownerTripBookingsRes.body.data.bookings.some((b: { id: string }) => b.id === String(opOnlyBooking.body.data._id))).toBe(false);
-
-    const ownerRecordsCheck = await request(app)
-      .get("/api/v1/owner/booking-records?page=1")
-      .set("Authorization", `Bearer ${ownerToken}`);
-    const opHistoryRow = ownerRecordsCheck.body.data.bookings.find(
-      (b: { id: string }) => String(b.id) === String(opOnlyBooking.body.data._id),
-    );
-    expect(opHistoryRow?.canCancel).toBe(false);
+    expect(ownerTripBookingsRes.status).toBe(403);
 
     // Internal counter staff (booking_staff, displayed as Agent without agency) can confirm cash booking
     const somStaff = await M.User.create({
@@ -922,13 +726,13 @@ describe("Operator Car Trip Master Scheduling Integration", () => {
     expect(agentCancelOpAttempt.status).toBe(404);
 
     const staffCancelOwnerAttempt = await request(app)
-      .post(`/api/v1/operator/bookings/${bookingRes.body.data._id}/cancel`)
+      .post(`/api/v1/operator/bookings/${opBooking.body.data._id}/cancel`)
       .set("Authorization", `Bearer ${staffToken}`)
       .send({ reason: "Agent should not cancel owner booking" });
     expect(staffCancelOwnerAttempt.status).toBe(404);
 
     const agentCancelOwnerAttempt = await request(app)
-      .post(`/api/v1/agent/bookings/${bookingRes.body.data._id}/cancel`)
+      .post(`/api/v1/agent/bookings/${opBooking.body.data._id}/cancel`)
       .set("Authorization", `Bearer ${agentToken}`)
       .send({ reason: "External agent should not cancel owner booking" });
     expect(agentCancelOwnerAttempt.status).toBe(404);

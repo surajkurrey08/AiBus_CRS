@@ -119,7 +119,7 @@ export const livePartnerApiSpec = {
           tripNumber: { type: "string", nullable: true },
           operator: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
           vehicleType: { type: "string", enum: ["bus", "car"] },
-          vehicle: { type: "object", description: "CRS vehicle summary; fields vary by vehicle type.", additionalProperties: true },
+          vehicle: { type: "object", description: "CRS vehicle summary; fields vary by vehicle type. photos contains permanent public Cloudinary vehicle photo URLs; no private documents or storage credentials are exposed.", properties: { photos: { type: "array", items: { type: "string", format: "uri" } } }, additionalProperties: true },
           car: { type: "object", nullable: true, properties: { make: { type: "string", nullable: true }, modelName: { type: "string", nullable: true } } },
           bus: { type: "object", nullable: true, properties: { name: { type: "string" }, type: { type: "string" }, amenities: { type: "array", items: { type: "string" } } } },
           vehicleCategory: { type: "string", nullable: true },

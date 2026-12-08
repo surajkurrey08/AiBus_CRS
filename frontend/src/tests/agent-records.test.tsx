@@ -213,23 +213,10 @@ it("displays agent-wise booking counts, commission cut, and net receivable in op
     return { data: { page: 1, pages: 1, bookings: [], totals: [] } };
   });
 
-  render(
-    <AgentRecordsPage
-      staff={[
-        {
-          _id: "staff-som",
-          name: "som",
-          email: "som@aibus.test",
-          role: "booking_staff",
-          active: true,
-          commissionType: "Percent",
-          commissionRate: 1000,
-        },
-      ]}
-    />,
-  );
+  render(<AgentRecordsPage staff={[]} />);
 
   expect(await screen.findByText(/Agent Commission Cut/i)).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Agents (1)" })).toBeTruthy();
   expect(screen.getByText(/2 confirmed/i)).toBeTruthy();
   expect(screen.getByText(/- ₹100\.00/)).toBeTruthy();
   expect(screen.getAllByText(/₹900\.00/)).toHaveLength(2);

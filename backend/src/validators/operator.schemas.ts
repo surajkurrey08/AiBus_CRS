@@ -31,6 +31,39 @@ export const busInput = z
   })
   .strict();
 
+export const carVehicleCategories = [
+  "4-Passenger Sedan",
+  "7-Passenger MUV",
+  "4-Passenger Hatchback",
+  "6-Passenger SUV",
+  "Custom Car",
+  "Mini Bus",
+  "Bus",
+  "Sedan",
+  "Hatchback",
+  "SUV",
+  "MUV",
+  "Luxury Car",
+  "Tempo Traveller",
+  "Seater Bus",
+  "Sleeper Bus",
+  "AC Bus",
+  "Non-AC Bus",
+  "Electric Vehicle",
+  "Other",
+] as const;
+
+export const operatorOwnerAssignmentSchema = z
+  .object({
+    mode: z.enum(["existing", "new", "none"]).default("none"),
+    ownerProfileId: id.optional(),
+    fleetOwnerId: id.optional(),
+    ownerName: z.string().trim().min(2).max(120).optional(),
+    ownerMobile: z.string().trim().min(8).max(20).optional(),
+    ownerEmail: z.string().trim().email().max(254).optional(),
+  })
+  .strict();
+
 export const carInput = z
   .object({
     registrationNumber: text.optional(),
@@ -40,12 +73,17 @@ export const carInput = z
     modelName: text.optional(),
     year: z.coerce.number().int().min(1900).max(2100).optional().default(() => new Date().getFullYear()),
     vehicleCategory: z
-      .enum(["4-Passenger Sedan", "7-Passenger MUV", "4-Passenger Hatchback", "6-Passenger SUV", "Custom Car", "Mini Bus", "Bus"])
+      .enum(carVehicleCategories)
       .optional()
       .default("4-Passenger Sedan"),
     category: z
-      .enum(["4-Passenger Sedan", "7-Passenger MUV", "4-Passenger Hatchback", "6-Passenger SUV", "Custom Car", "Mini Bus", "Bus"])
+      .enum(carVehicleCategories)
       .optional(),
+    fuelType: z
+      .enum(["Petrol", "Diesel", "CNG", "Electric", "Hybrid", "Other"])
+      .optional(),
+    operatingState: z.string().trim().max(60).optional(),
+    permitType: z.string().trim().max(60).optional(),
     totalPhysicalSeats: z.coerce.number().int().min(2).max(101),
     bookablePassengerCapacity: z.coerce.number().int().min(1).max(100),
     layoutTemplateId: id.optional(),
@@ -53,10 +91,12 @@ export const carInput = z
     status: z
       .enum(["Active", "Inactive", "Maintenance", "Under Maintenance", "Archived"])
       .default("Active"),
+    ownerAssignment: operatorOwnerAssignmentSchema.optional(),
+    requireDocumentVerification: z.boolean().optional(),
   });
 
 export const point = z
-  .object({ name: text, time: time.optional(), address: text.optional() })
+  .object({ name: text, time: time.optional(), address: text.optional(), locationId: id.optional() })
   .strict();
 
 export const viaStop = z
@@ -75,8 +115,8 @@ export const routeInput = z
     destinationCityId: id.optional(),
     boarding: z.array(point).min(1).max(40),
     dropping: z.array(point).min(1).max(40),
-    departure: time,
-    arrival: time,
+    departure: time.optional(),
+    arrival: time.optional(),
     durationMinutes: z.coerce.number().int().min(1).max(4320),
     distanceKm: z.coerce.number().positive().max(5000).optional(),
     viaLabel: z.string().trim().max(240).optional(),
@@ -152,6 +192,7 @@ export const tripInput = z
         "Crew members must be unique",
       )
       .optional(),
+    stopTimeOverrides: z.object({boarding:z.array(z.number().int().min(0).max(4320)).max(40),dropping:z.array(z.number().int().min(0).max(4320)).max(40)}).strict().optional(),
     journeyDate: dateOnly,
     departureAt: z.string().datetime({offset:true}),
     arrivalAt: z.string().datetime({offset:true}).optional(),

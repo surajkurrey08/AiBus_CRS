@@ -1,0 +1,42 @@
+/* Passenger Manifest: isolated from other shared data tables. */
+.passenger-manifest-page { display: grid; gap: 18px; min-width: 0; }
+.app.ui-workspace .passenger-manifest-page .trip-bar { margin: 0; display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: 20px 22px; background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; }
+.passenger-manifest-page .trip-bar label { display: grid; gap: 8px; width: min(100%, 400px); font-size: 12px; font-weight: 600; color: #536176; }
+.passenger-manifest-page .trip-bar select { width: 100%; }
+.app.ui-workspace .passenger-manifest-page .manifest-confirmation-note { margin: 0; padding: 14px 18px; display: flex; align-items: flex-start; gap: 10px; border: 1px solid #dfe8ef; border-radius: 9px; background: #f0f5f9; color: #667d92; }
+.manifest-confirmation-note svg { margin-top: 1px; flex-shrink: 0; }
+.manifest-confirmation-note p { margin: 0; font-size: 12px; line-height: 1.7; }
+.manifest-confirmation-note strong { font-weight: 600; color: #456278; }
+.manifest-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.manifest-counts > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 20px; background: #fff; border: 1px solid #e3e8ef; border-radius: 10px; }
+.manifest-counts span { color: #738196; font-size: 12px; }
+.manifest-counts strong { font-size: 25px; font-weight: 650; color: #2b3c52; }
+.manifest-counts > div:nth-child(2) strong { color: #398160; }
+.app.ui-workspace .passenger-manifest-page > .panel { margin: 0; overflow: hidden; border-radius: 12px; min-width: 0; }
+.app.ui-workspace .passenger-manifest-page .table-toolbar { padding: 16px 18px; gap: 14px; background: #fff; }
+.app.ui-workspace .passenger-manifest-page .search { flex: 1; max-width: 360px; min-width: 0; height: 41px; padding: 0 12px; border: 1px solid #dfe5ed; border-radius: 8px; background: #fff; }
+.app.ui-workspace .passenger-manifest-page .search input { width: 100%; min-width: 0; border: 0 !important; box-shadow: none !important; background: transparent !important; min-height: 37px !important; padding: 0 8px !important; outline: none; }
+.passenger-manifest-page .search:focus-within { outline: 2px solid #fff0e9; border-color: var(--brand-accent); }
+.app.ui-workspace .passenger-manifest-page th { background: #f8fafc; padding: 13px 18px; font-size: 11px; }
+.app.ui-workspace .passenger-manifest-page td { padding: 17px 18px; font-size: 12px; line-height: 1.5; }
+.app.ui-workspace .passenger-manifest-page tbody tr:nth-child(even) { background: #fcfdfe; }
+.app.ui-workspace .passenger-manifest-page tbody tr:hover { background: #f8fafc; }
+.passenger-manifest-page .row-actions { white-space: nowrap; }
+.passenger-manifest-page .table-footer { padding: 14px 18px; font-size: 11px; }
+.passenger-manifest-page .empty { padding: 40px 24px; min-height: 230px; color: #96a3b4; }
+.passenger-manifest-page .empty h3 { color: #506078; font-size: 16px; margin: 14px 0 0; font-weight: 600; }
+.passenger-manifest-page .empty p { max-width: 460px; color: #8591a2; font-size: 12px; line-height: 1.7; margin: 9px auto 0; }
+@media (max-width: 650px) {
+  .app.ui-workspace .passenger-manifest-page .trip-bar { padding: 16px; }
+  .passenger-manifest-page .trip-bar label { width: 100%; }
+  .passenger-manifest-page .trip-bar > button { width: 100%; justify-content: center; }
+  .manifest-counts { gap: 8px; }
+  .manifest-counts > div { flex-direction: column; align-items: flex-start; padding: 12px; gap: 8px; }
+  .manifest-counts span { font-size: 10px; line-height: 1.5; }
+  .manifest-counts strong { font-size: 23px; }
+  .app.ui-workspace .passenger-manifest-page .table-toolbar { flex-wrap: wrap; padding: 14px; }
+  .app.ui-workspace .passenger-manifest-page .search { max-width: none; flex-basis: 100%; }
+}
+@media print {
+  .passenger-manifest-page .trip-bar button, .passenger-manifest-page .manifest-confirmation-note { display: none; }
+}

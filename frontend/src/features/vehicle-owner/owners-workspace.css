@@ -1,0 +1,58 @@
+/* Owners workspace: consistent directory, connections and full-page details. */
+.app.ui-workspace .owners-workspace-page { margin: 0; min-width: 0; overflow: hidden; border-radius: 12px; }
+.app.ui-workspace .owners-workspace-page > .panel-heading { padding: 18px 22px; gap: 12px; }
+.app.ui-workspace .owners-workspace-page > .panel-heading h3 { font-size: 17px; font-weight: 650; letter-spacing: -.3px; }
+.owners-workspace-page .owner-hub-tabs { padding: 0 20px; gap: 10px; }
+.app.ui-workspace .owners-workspace-page .owner-hub-tabs button { padding: 14px 12px; min-height: 48px; border-radius: 0; font-size: 12px; color: #768297; }
+.app.ui-workspace .owners-workspace-page .owner-hub-tabs button[aria-pressed="true"] { color: var(--brand-accent); border-bottom-color: var(--brand-accent); }
+.app.ui-workspace .owners-workspace-page .owner-directory-body { padding: 22px; gap: 18px; }
+.owners-workspace-page .owner-list-heading { gap: 16px; }
+.owners-workspace-page .owner-list-heading h3 { font-size: 16px; margin: 0 0 6px; color: #2f3e54; }
+.owners-workspace-page .owner-list-heading h3 span { display: inline-block; padding: 2px 6px; background: #f1f4f8; border-radius: 5px; font-size: 12px; color: #7c899b; }
+.owners-workspace-page .owner-list-heading p { font-size: 12px; color: #7d8a9d; }
+.owners-workspace-page .owner-list-heading label { font-size: 11px; color: #6e7c91; }
+.owners-workspace-page .owner-list-heading input { width: 280px; min-width: 0; }
+.owners-workspace-page .owner-directory-body > .heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.app.ui-workspace .owners-workspace-page .table-scroll { border: 1px solid #e6ebf2; border-radius: 10px; overflow-x: auto; }
+.app.ui-workspace .owners-workspace-page th { padding: 12px 18px; font-size: 11px; background: #f8fafc; }
+.app.ui-workspace .owners-workspace-page td { padding: 14px 18px; font-size: 12px; }
+.app.ui-workspace .owners-workspace-page tbody tr:nth-child(even) { background: #fcfdfe; }
+.app.ui-workspace .owners-workspace-page tbody tr:hover { background: #f8fafc; }
+.app.ui-workspace .owners-workspace-page .owner-name-link { display: inline-flex; gap: 10px; align-items: center; color: #35465e; font-weight: 600; }
+.owner-directory-avatar { display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 9px; background: #fdf0e9; color: #b55f3a; font-size: 13px; }
+.app.ui-workspace .owners-workspace-page td .btn { min-height: 34px; padding: 7px 12px; font-size: 11px; }
+.owners-workspace-page .owner-connections-workspace { padding: 22px; gap: 18px; background: #fafbfc; }
+.owners-workspace-page .owner-plugin-card { padding: 20px; background: #fff; border-color: #e3e8ef; border-radius: 10px; gap: 16px; }
+.owners-workspace-page .owner-plugin-heading h3 { font-size: 19px; }
+.owners-workspace-page .owner-plugin-icon { width: 40px; height: 40px; background: #fff1e9; color: var(--brand-accent); border-radius: 10px; }
+.owners-workspace-page .owner-plugin-eyebrow { color: #8591a3; font-size: 9px; }
+.owners-workspace-page .owner-connections-workspace p { font-size: 12px; color: #78869a; }
+.owners-workspace-page .owner-plugin-steps { border-color: #edf0f5; gap: 18px; }
+.owners-workspace-page .owner-plugin-steps b { background: #f3f5f9; color: #6e7c90; }
+.owners-workspace-page .owner-connection-card { border-color: #e3e8ef; border-radius: 10px; }
+.app.ui-workspace .owners-workspace-page .owner-connections-workspace .btn.primary { background: var(--brand-accent); border-color: var(--brand-accent); }
+.owners-workspace-page > .car-editor-body:not(.owner-directory-body) { padding: 22px; font-size: 12px; }
+.app.ui-workspace .workspace-page-view.owner-vehicles-page { max-width: 1120px; margin-inline: auto; border: 1px solid #e3e8ef; border-radius: 14px; overflow: hidden; }
+.app.ui-workspace .owner-vehicles-page .workspace-page-heading { padding: 22px 26px; }
+.owner-vehicles-page .workspace-page-heading > div > span { display: none; }
+.app.ui-workspace .owner-vehicles-page .workspace-page-heading h2 { font-size: 22px; }
+.app.ui-workspace .owner-vehicles-page .car-editor-body { padding: 24px; gap: 20px; }
+.owner-vehicles-page .owner-detail-summary { padding: 18px; background: #f8fafc; border-color: #e3e8ef; border-radius: 10px; }
+.owner-vehicles-page .owner-detail-summary h3 { font-size: 17px; }
+.owner-vehicles-page .owner-detail-summary p { font-size: 12px; overflow-wrap: anywhere; }
+.owner-vehicles-page .owner-list-avatar { width: 42px; height: 42px; font-size: 18px; background: #fff0e8; color: #b45e38; }
+.owner-vehicles-page .table-scroll { border: 1px solid #e3e8ef; border-radius: 10px; }
+.app.ui-workspace .owner-vehicles-page th { font-size: 11px; padding: 12px 16px; }
+.app.ui-workspace .owner-vehicles-page td { font-size: 12px; padding: 14px 16px; }
+@media (max-width: 650px) {
+  .app.ui-workspace .owners-workspace-page > .panel-heading { padding: 16px; }
+  .app.ui-workspace .owners-workspace-page .owner-directory-body { padding: 16px; }
+  .owners-workspace-page .owner-hub-tabs { padding-inline: 12px; gap: 4px; }
+  .owners-workspace-page .owner-list-heading { align-items: stretch; }
+  .owners-workspace-page .owner-list-heading label, .owners-workspace-page .owner-list-heading input { width: 100%; }
+  .owners-workspace-page .owner-connections-workspace { padding: 14px; }
+  .owners-workspace-page .owner-plugin-card { padding: 16px; }
+  .app.ui-workspace .owner-vehicles-page .workspace-page-heading { padding: 16px; }
+  .app.ui-workspace .owner-vehicles-page .workspace-page-heading h2 { font-size: 18px; }
+  .app.ui-workspace .owner-vehicles-page .car-editor-body { padding: 14px; }
+}

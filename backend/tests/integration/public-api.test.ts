@@ -380,6 +380,7 @@ async function useCarInventory() {
     registration: "MH12CAR1",
     registrationNumber: "MH12CAR1",
     make: "Demo",
+    images: ["https://res.cloudinary.com/test-cloud/image/upload/v1/vehicle.webp", "private-local.png"],
     model: "Sedan",
     totalPhysicalSeats: 5,
     bookablePassengerCapacity: 4,
@@ -541,6 +542,8 @@ describe("Phase 7 public API provider", () => {
       expect.objectContaining({ id: String(trip._id), availableSeatsCount: 3 }),
     );
     expect(initial.body.data[0]).not.toHaveProperty("registration");
+    expect(initial.body.data[0].vehicle.photos).toEqual(["https://res.cloudinary.com/test-cloud/image/upload/v1/vehicle.webp"]);
+    expect(initial.body.data[0].vehicle).not.toHaveProperty("imageAssets");
     expect(
       initial.body.data.some(
         (item: any) => item.operator.name === "Not Allowed Operator",

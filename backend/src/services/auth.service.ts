@@ -87,7 +87,11 @@ export async function principal(
   if (user!.role === "partner" && session!.client !== "partner") fail(401, "SESSION_CLIENT_MISMATCH", "Partner portal session required");
   if (user!.role === "vehicle_owner" && session!.client !== "owner")
     fail(401, "SESSION_CLIENT_MISMATCH", "Vehicle owner session required");
-  if (user!.role !== "super_admin" && user!.role !== "partner") {
+  if (
+    user!.role !== "super_admin" &&
+    user!.role !== "partner" &&
+    !(user!.role === "vehicle_owner" && !user!.operatorId)
+  ) {
     const operator = await Operator.findOne({
       _id: user!.operatorId,
       status: "approved",

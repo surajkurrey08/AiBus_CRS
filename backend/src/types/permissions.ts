@@ -84,6 +84,8 @@ export interface Principal {
   agentId?: string;
   partnerId?: string;
   partnerRole?: string;
+  ownerProfileId?: string;
+  ownerPermissions?: string[];
 }
 
 declare global {

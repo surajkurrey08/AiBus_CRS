@@ -1,6 +1,6 @@
 ﻿import { useState } from "react";
 import { api } from "../../../api/client";
-import { Overlay } from "../../../components/ui/Overlay";
+import { PageView as Overlay } from "../../../components/ui/PageView";
 import { SeatMap, type InventorySeat } from "../../../components/seats/SeatMap";
 import { masterFields, masterTabs } from "../masterConfig";
 import { buildSeatLayout } from "../utils/buildSeatLayout";
