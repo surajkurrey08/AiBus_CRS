@@ -797,6 +797,11 @@
   border-color: #8d0e12;
 }
 
+.partner-shell.ui-workspace.ui-workspace .partner-nav-close,
+.partner-shell.ui-workspace.ui-workspace .partner-nav-toggle {
+  display: none;
+}
+
 .partner-shell.ui-workspace.ui-workspace .text-btn {
   color: #a41015;
   font-weight: 600;
@@ -1161,6 +1166,14 @@
 @media (max-width: 750px) {
   .partner-shell.ui-workspace.ui-workspace {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .partner-shell.ui-workspace.ui-workspace .partner-nav-toggle,
+  .partner-shell.ui-workspace.ui-workspace .partner-nav-close {
+    display: inline-flex;
+  }
+  .partner-shell.ui-workspace.ui-workspace .partner-nav-close {
+    align-self: flex-end;
+    margin-bottom: 6px;
   }
   .partner-shell.ui-workspace.ui-workspace .platform-sidebar {
     position: fixed;

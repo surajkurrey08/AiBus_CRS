@@ -133,7 +133,17 @@ function Workspace({ user }: { user: Identity }) {
     <div className={`platform-admin workspace-crs partner-shell ui-workspace ${navigationOpen?"navigation-open":""}`} data-page={page}>
       {navigationOpen&&<button className="partner-nav-backdrop" aria-label="Close partner navigation" onClick={()=>setNavigationOpen(false)}/> }
       <aside ref={navigationRef} className="platform-sidebar" id="partner-navigation">
-        <button type="button" className="btn partner-nav-close" aria-label="Close navigation menu" onClick={()=>setNavigationOpen(false)}><X size={18}/>Close menu</button>
+        {navigationOpen && (
+          <button
+            type="button"
+            className="btn partner-nav-close"
+            aria-label="Close navigation menu"
+            onClick={() => setNavigationOpen(false)}
+          >
+            <X size={18} />
+            Close menu
+          </button>
+        )}
         <div className="platform-brand">
           <img className="platform-crs-logo" src="/CRS.png" alt="CRS — Central Reservation System" />
           <span className="partner-brand-badge">PARTNER</span>
