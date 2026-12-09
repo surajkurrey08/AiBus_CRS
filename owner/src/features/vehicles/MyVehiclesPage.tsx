@@ -1,6 +1,6 @@
 import { AuthenticatedPhoto } from "../../../../integrations/owner-connections/AuthenticatedPhoto";
 import { accessToken } from "../../api";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { OwnerEmergencyWorkflows } from "../emergency/OwnerEmergencyWorkflows";
 import { ownerPanelApi } from "../../api";
 
@@ -58,6 +58,7 @@ export function MyVehiclesPage({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const detailRef = useRef<HTMLDivElement | null>(null);
 
 
   async function load() {
@@ -82,7 +83,7 @@ export function MyVehiclesPage({
     void load();
   }, [category, status, sortBy, sortDir, page]);
 
-  async function openDetail(id: string) {
+  async function openDetail(id: string, scrollToPhotos = false) {
     setError("");
     setDetailTab("overview");
     try {
@@ -94,7 +95,13 @@ export function MyVehiclesPage({
         setDetail(fallback.data);
       } catch (e: any) {
         setError(e?.message || "Failed to load vehicle details");
+        return;
       }
+    }
+    if (scrollToPhotos) {
+      requestAnimationFrame(() => {
+        detailRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      });
     }
   }
 
@@ -226,9 +233,38 @@ export function MyVehiclesPage({
                 <tr key={v.id}>
                   <td><strong>{v.registrationNumber}</strong></td>
                   <td>
-                    {v.vehicleName}
-                    <div style={{ fontSize: 11.5, color: "var(--op-muted)" }}>
-                      {v.brand} {v.model}
+                    <div className="op-fleet-vehicle">
+                      {Array.isArray(v.photos) && v.photos.length > 0 ? (
+                        <button
+                          type="button"
+                          className="op-fleet-thumb-btn"
+                          onClick={() => void openDetail(v.id, true)}
+                          title={`View ${v.vehicleName || v.registrationNumber} photos (${v.photos.length})`}
+                          aria-label={`View photos for ${v.registrationNumber}`}
+                        >
+                          <AuthenticatedPhoto
+                            src={v.photos[0]}
+                            alt={`${v.vehicleName || v.registrationNumber} photo`}
+                            token={accessToken}
+                            className="op-fleet-thumb-img"
+                          />
+                          {v.photos.length > 1 && (
+                            <span className="op-fleet-thumb-count">
+                              +{v.photos.length - 1}
+                            </span>
+                          )}
+                        </button>
+                      ) : (
+                        <div className="op-fleet-no-photo" title="No photo uploaded">
+                          No photo
+                        </div>
+                      )}
+                      <div className="op-fleet-vehicle-meta">
+                        <div className="op-fleet-vehicle-name">{v.vehicleName}</div>
+                        <div className="op-fleet-vehicle-sub">
+                          {v.brand} {v.model}
+                        </div>
+                      </div>
                     </div>
                   </td>
                   <td>{v.category}</td>
@@ -448,6 +484,7 @@ export function MyVehiclesPage({
         </form>
       )}
 
+      <div ref={detailRef} />
       {detail?.vehicle?.photos?.length > 0 && <div className="op-card"><h3>Vehicle photos</h3><div className="ow-gallery">{detail.vehicle.photos.map((src: string, index: number) => <AuthenticatedPhoto key={src} src={src} alt={`Vehicle photo ${index + 1}`} token={accessToken} />)}</div></div>}
       {detail && (
         <div className="op-card" style={{ display: "grid", gap: 12 }}>

@@ -20,6 +20,7 @@ vi.mock("./api", async () => {
     ownerPanelApi: {
       dashboard: vi.fn(),
       vehicles: vi.fn(),
+      vehicleHealth: vi.fn(),
       vehicleDetail: vi.fn(),
       submitVehicle: vi.fn(),
       updateVehicle: vi.fn(),
@@ -185,4 +186,73 @@ it("navigates across My Vehicles, All Bookings, and Reports modules", async () =
   await waitFor(() => {
     expect(screen.getByRole("button", { name: "Invoice Details" })).toBeTruthy();
   });
+});
+
+it("renders vehicle photo thumbnails in the My Fleet table and opens the gallery on click", async () => {
+  vi.mocked(ownerPanelApi.vehicles).mockResolvedValue({
+    data: {
+      vehicles: [
+        {
+          id: "v-swift",
+          registrationNumber: "MH05KK9999",
+          vehicleName: "Maruti swift",
+          brand: "Maruti",
+          model: "swift",
+          category: "4-Passenger Sedan",
+          seatingCapacity: 4,
+          fuelType: "Diesel",
+          manufacturingYear: 2015,
+          photos: [
+            "https://example.com/swift-front.jpg",
+            "https://example.com/swift-side.jpg",
+          ],
+          assignedOperator: { id: "op1", name: "Aibus Demo Travels" },
+          status: "Active",
+        },
+      ],
+      submissions: [],
+      pagination: { page: 1, pages: 1, total: 1 },
+      filterOptions: { operators: [] },
+    },
+  });
+  vi.mocked(ownerPanelApi.vehicleHealth).mockResolvedValue({
+    data: {
+      vehicle: {
+        id: "v-swift",
+        registrationNumber: "MH05KK9999",
+        vehicleName: "Maruti swift",
+        photos: [
+          "https://example.com/swift-front.jpg",
+          "https://example.com/swift-side.jpg",
+        ],
+      },
+      health: { indicator: "Good" },
+    },
+  });
+
+  render(
+    <OwnerPortalShell
+      user={{ id: "u1", name: "Rahul Gupta", role: "vehicle_owner" }}
+      onSignOut={() => {}}
+    />,
+  );
+
+  openNavGroup("Fleet and Operations");
+  fireEvent.click(screen.getByRole("button", { name: "My Vehicles & Photos" }));
+
+  const thumbButton = await screen.findByRole("button", {
+    name: "View photos for MH05KK9999",
+  });
+  const thumbImg = await screen.findByAltText("Maruti swift photo");
+  expect(thumbImg.getAttribute("src")).toBe(
+    "https://example.com/swift-front.jpg",
+  );
+  expect(screen.getByText("+1")).toBeTruthy();
+
+  fireEvent.click(thumbButton);
+  expect(await screen.findByText("Vehicle photos")).toBeTruthy();
+  const detailImg2 = await screen.findByAltText("Vehicle photo 2");
+  expect(detailImg2.getAttribute("src")).toBe(
+    "https://example.com/swift-side.jpg",
+  );
 });
