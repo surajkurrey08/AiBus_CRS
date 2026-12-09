@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Copy,
   Download,
@@ -213,40 +213,18 @@ function Explorer({ spec, playground }: { spec: any; playground: boolean }) {
   };
   return (
     <>
-      <div className="dev-intro">
-        <div>
-          <span className="dev-eyebrow">DEVELOPER WORKSPACE</span>
-          <h2>
-            {playground
-              ? "Bus API playground"
-              : "Build with the AIBUS Booking API."}
-          </h2>
-          <p>
-            {playground
-              ? "Run authorized requests against the sandbox. No API secret needs to be entered here."
-              : "Explore endpoints, required fields and server-side integration examples from the API contract."}
-          </p>
-        </div>
-        <span className="dev-environment">
-          <ShieldCheck size={15} />
-          Sandbox / API v1
-        </span>
-      </div>
-      <div className="dev-basics">
+      <div className="dev-basics partner-compact-steps">
         <div>
           <strong>Base path</strong>
           <code>/api/v1/public</code>
-          <small>Your provisioned sandbox host + this path</small>
         </div>
         <div>
           <strong>Authentication</strong>
           <span>Credential exchange → Bearer token</span>
-          <small>Keep credentials and tokens on your server.</small>
         </div>
         <div>
-          <strong>Request limits</strong>
-          <span>Up to 120 requests / minute</span>
-          <small>Your approved account limit may be lower.</small>
+          <strong>Request limit</strong>
+          <span>Up to 120 req / min</span>
         </div>
       </div>
       <div className="dev-layout">
@@ -419,12 +397,6 @@ function Explorer({ spec, playground }: { spec: any; playground: boolean }) {
                         </h3>
                         <span className="dev-muted">JSON</span>
                       </div>
-                      <p className="dev-muted">
-                        Replace sample IDs with values from Inventory Access or
-                        a previous response. Query values must be strings. Put a
-                        stable request key in <code>idempotencyKey</code> where
-                        required.
-                      </p>
                       <label className="portal-field">
                         Sandbox request JSON
                         <textarea
@@ -488,23 +460,11 @@ function Explorer({ spec, playground }: { spec: any; playground: boolean }) {
                           <pre className="portal-json">
                             {JSON.stringify(result.response, null, 2)}
                           </pre>
-                          {result.status >= 400 && (
-                            <p className="dev-muted">
-                              Read <code>error.code</code> and correct the
-                              request or access configuration. After a timeout,
-                              reuse the same key and payload for idempotent
-                              operations.
-                            </p>
-                          )}
                         </>
                       ) : (
                         <div className="dev-empty">
                           <Terminal size={25} />
                           <strong>No response yet</strong>
-                          <p>
-                            Run a sandbox request to see its actual HTTP status,
-                            duration and response body.
-                          </p>
                         </div>
                       )}
                     </section>
@@ -577,11 +537,6 @@ function Explorer({ spec, playground }: { spec: any; playground: boolean }) {
                         ? `· HTTP ${success[0]}`
                         : "· unavailable capability"}
                     </h3>
-                    <p className="dev-muted">
-                      Illustrative values generated from the contract. This is
-                      not a live booking response. Monetary amounts are integer
-                      INR paise.
-                    </p>
                     <pre className="portal-json">
                       {JSON.stringify(
                         schemaExample(
@@ -619,11 +574,6 @@ function Explorer({ spec, playground }: { spec: any; playground: boolean }) {
                         </tbody>
                       </table>
                     </div>
-                    <p>
-                      Use <code>error.code</code> and the returned request ID
-                      when contacting support. Never infer booking or payment
-                      success after a timeout.
-                    </p>
                   </details>
                 </>
               )}
@@ -636,29 +586,9 @@ function Explorer({ spec, playground }: { spec: any; playground: boolean }) {
             </div>
           </Panel>
           {!playground && (
-            <Panel title="Integration checklist">
-              <div className="portal-pad dev-checklist">
-                <p>
-                  <strong>1. Authenticate on your backend.</strong> Exchange a
-                  sandbox credential at <code>/auth/token</code>. Tokens expire
-                  after 45 minutes.
-                </p>
-                <p>
-                  <strong>2. Use authorized references.</strong> Search cities
-                  and dated trips, inspect seats, create a hold, then recheck
-                  the hold-bound fare before booking.
-                </p>
-                <p>
-                  <strong>3. Retry safely.</strong> Where required, send a
-                  unique <code>Idempotency-Key</code>. Reuse the identical
-                  payload and key after an uncertain response.
-                </p>
-                <p>
-                  <strong>4. Keep lifecycle states distinct.</strong> A pending
-                  booking is not a confirmed ticket. A cancellation request is
-                  not a completed refund. Wallet and rescheduling are
-                  unavailable.
-                </p>
+            <Panel
+              title="OpenAPI specification"
+              aside={
                 <button
                   className="btn"
                   onClick={() => {
@@ -676,6 +606,18 @@ function Explorer({ spec, playground }: { spec: any; playground: boolean }) {
                   <Download size={15} />
                   Download OpenAPI JSON
                 </button>
+              }
+            >
+              <div className="portal-pad dev-checklist">
+                <p>
+                  <strong>1. Authenticate:</strong> Exchange a sandbox credential at{" "}
+                  <code>/auth/token</code> (45-min TTL).
+                </p>
+                <p>
+                  <strong>2. Hold &amp; book:</strong> Search cities and dated
+                  trips, create a hold, and send a unique{" "}
+                  <code>Idempotency-Key</code> on confirmation.
+                </p>
               </div>
             </Panel>
           )}

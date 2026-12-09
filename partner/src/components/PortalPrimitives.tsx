@@ -44,14 +44,28 @@ export function Load({
 export function Facts({ data }: { data: Record<string, any> }) {
   return (
     <dl className="portal-facts">
-      {Object.entries(data).map(([k, v]) => (
-        <div key={k}>
-          <dt>{k.replace(/([A-Z])/g, " $1")}</dt>
-          <dd>
-            {typeof v === "object" ? JSON.stringify(v) : String(v ?? "—")}
-          </dd>
-        </div>
-      ))}
+      {Object.entries(data).map(([k, v]) => {
+        const formatted =
+          v === true
+            ? "Yes"
+            : v === false
+              ? "No"
+              : Array.isArray(v)
+                ? v.length
+                  ? v.join(", ")
+                  : "None"
+                : typeof v === "object" && v !== null
+                  ? JSON.stringify(v)
+                  : v === undefined || v === null || v === ""
+                    ? "—"
+                    : String(v);
+        return (
+          <div key={k}>
+            <dt>{k.replace(/([A-Z])/g, " $1")}</dt>
+            <dd>{formatted}</dd>
+          </div>
+        );
+      })}
     </dl>
   );
 }

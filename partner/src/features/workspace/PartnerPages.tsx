@@ -1,3 +1,4 @@
+import { PartnerOverview } from "./PartnerOverview";
 import { useState, type ReactNode } from "react";
 import { api, post, type Identity } from "../../api/client";
 import { can, scopes, roles, options, reviewFields } from "../../config";
@@ -18,7 +19,7 @@ import {
 } from "./ApiAccess";
 import { PartnerSettlements } from "../settlements/PartnerSettlements";
 import { CarSandboxAccess } from "./CarSandboxAccess";
-export function Page({ page, user }: { page: string; user: Identity }) {
+export function Page({ page, user, onNavigate }: { page: string; user: Identity; onNavigate?: (page: string) => void }) {
   const [revision, setRevision] = useState(0),
     [form, setForm] = useState<{
       title: string;
@@ -73,61 +74,7 @@ export function Page({ page, user }: { page: string; user: Identity }) {
   if (page === "overview")
     content = (
       <Load path="/partner/overview">
-        {(d) => (
-          <>
-            <Panel
-              title={d.name}
-              aside={<span className="status-badge">{d.status} · Sandbox</span>}
-            >
-              <div className="portal-pad">
-                <p>
-                  {d.sandboxAvailable
-                    ? "Your sandbox is ready for authorized requests."
-                    : "Sandbox execution is unavailable. Contact AIBUS support to provision the isolated environment."}
-                </p>
-              </div>
-            </Panel>
-            <div className="portal-kpis">
-              {[
-                ["Authorized operators", d.authorizedOperators],
-                ["Available trips", d.authorizedTrips],
-                ["API requests", d.usage.total],
-                ["Sandbox bookings", d.bookings],
-                ["Successful requests", d.usage.success],
-                ["Failed requests", d.usage.failed],
-                ["Average latency", d.usage.latencyMs + " ms"],
-                [
-                  "Webhook deliveries",
-                  d.webhooks.reduce((s: number, r: any) => s + r.count, 0),
-                ],
-              ].map(([k, v]) => (
-                <div key={k}>
-                  <span>{k}</span>
-                  <strong>{v}</strong>
-                </div>
-              ))}
-            </div>
-            <Panel title="Recent organization activity">
-              <div className="portal-pad">
-                {d.activity.length ? (
-                  d.activity.map((a: any) => (
-                    <p key={a._id}>
-                      {a.action}{" "}
-                      <small>
-                        {new Date(a.createdAt).toLocaleString("en-IN")}
-                      </small>
-                    </p>
-                  ))
-                ) : (
-                  <p>
-                    No recent activity. Generate a sandbox credential to start
-                    your integration.
-                  </p>
-                )}
-              </div>
-            </Panel>
-          </>
-        )}
+        {(d) => <PartnerOverview data={d} user={user} onNavigate={onNavigate} />}
       </Load>
     );
   else if (page === "docs" || page === "playground")
@@ -273,40 +220,34 @@ export function Page({ page, user }: { page: string; user: Identity }) {
     );
   else if (page === "support")
     content = (
-      <>
-        <p className="portal-note">
-          Include request IDs and safe metadata. Never send API secrets,
-          passwords or passenger details.
-        </p>
-        <PlatformTable
-          request={api}
-          title="Support requests"
-          path="/partner/support"
-          dates={false}
-          exportable={false}
-          revision={revision}
-          columns={[
-            ["subject", "Subject"],
-            ["status", "Status"],
-            ["response", "AIBUS response"],
-            ["createdAt", "Created"],
-          ]}
-          onView={setDetail}
-          actions={
-            can(user, "support:write") &&
-            btn("Request support", () =>
-              setForm({
-                title: "Request integration support",
-                path: "/partner/support",
-                fields: [
-                  { name: "subject", label: "Subject" },
-                  { name: "message", label: "Safe integration details" },
-                ],
-              }),
-            )
-          }
-        />
-      </>
+      <PlatformTable
+        request={api}
+        title="Support requests"
+        path="/partner/support"
+        dates={false}
+        exportable={false}
+        revision={revision}
+        columns={[
+          ["subject", "Subject"],
+          ["status", "Status"],
+          ["response", "AIBUS response"],
+          ["createdAt", "Created"],
+        ]}
+        onView={setDetail}
+        actions={
+          can(user, "support:write") &&
+          btn("Request support", () =>
+            setForm({
+              title: "Request integration support",
+              path: "/partner/support",
+              fields: [
+                { name: "subject", label: "Subject" },
+                { name: "message", label: "Safe integration details" },
+              ],
+            }),
+          )
+        }
+      />
     );
   else
     content = (

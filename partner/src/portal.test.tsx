@@ -28,6 +28,7 @@ const user = {
   ],
 };
 beforeEach(() => {
+  window.history.replaceState(null, "", "/");
   vi.mocked(post).mockImplementation((path, body) =>
     api(path, { method: "POST", body: JSON.stringify(body) }),
   );
@@ -275,4 +276,28 @@ it("opens mobile navigation, traps keyboard focus and closes with Escape or page
       .getByRole("button", { name: "Open menu" })
       .getAttribute("aria-expanded"),
   ).toBe("false");
+});
+
+it("updates browser routes for sidebar options and opens the matching route directly", async () => {
+  render(<App />);
+  await screen.findByText("Authorized Company");
+  expect(window.location.pathname).toBe("/overview");
+
+  await userEvent.click(
+    screen.getByRole("button", { name: "API Credentials" }),
+  );
+  expect(window.location.pathname).toBe("/credentials");
+
+  await userEvent.click(
+    screen.getByRole("button", { name: "API Playground" }),
+  );
+  expect(window.location.pathname).toBe("/playground");
+
+  cleanup();
+  window.history.replaceState(null, "", "/integration-status");
+  render(<App />);
+  expect(
+    await screen.findByRole("heading", { name: "Integration Status", level: 1 }),
+  ).toBeTruthy();
+  expect(window.location.pathname).toBe("/integration-status");
 });
