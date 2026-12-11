@@ -34,6 +34,13 @@ describe("Car Search & Availability REST API (/api/v1/car)", () => {
   let trip1Id: string;
   let tripReturnId: string;
 
+  const futureDate = (daysAhead: number) =>
+    new Date(Date.now() + daysAhead * 86_400_000).toISOString().slice(0, 10);
+  const outboundDate = futureDate(5);
+  const returnDate = futureDate(7);
+  const outboundTripNumber = `TRIP-${outboundDate.replace(/-/g, "")}-PUN-MUM-01`;
+  const returnTripNumber = `TRIP-${returnDate.replace(/-/g, "")}-MUM-PUN-01`;
+
   beforeAll(async () => {
     mongo = await MongoMemoryReplSet.create({
       replSet: { count: 1 },
@@ -130,19 +137,19 @@ describe("Car Search & Availability REST API (/api/v1/car)", () => {
   beforeEach(async () => {
     await CarTrip.deleteMany({});
 
-    // Create Outbound Trip: Pune -> Mumbai on 2026-12-10 (08:00 to 11:00)
+    // Create Outbound Trip: Pune -> Mumbai (08:00 to 11:00 UTC)
     const trip1 = await CarTrip.create({
       operatorId,
-      tripNumber: "TRIP-20261210-PUN-MUM-01",
+      tripNumber: outboundTripNumber,
       tripType: "ONE_WAY",
       carId: carSedanId,
       routeId: routeOutboundId,
       vehicleCategory: "4-Passenger Sedan",
       totalPhysicalSeats: 5,
       bookableCapacity: 4,
-      journeyDate: "2026-12-10",
-      departureAt: new Date("2026-12-10T08:00:00.000Z"),
-      estimatedArrivalAt: new Date("2026-12-10T11:00:00.000Z"),
+      journeyDate: outboundDate,
+      departureAt: new Date(`${outboundDate}T08:00:00.000Z`),
+      estimatedArrivalAt: new Date(`${outboundDate}T11:00:00.000Z`),
       turnaroundBufferMinutes: 30,
       status: "Scheduled",
       bookingOpen: true,
@@ -206,19 +213,19 @@ describe("Car Search & Availability REST API (/api/v1/car)", () => {
     });
     trip1Id = trip1._id.toString();
 
-    // Create Return Trip: Mumbai -> Pune on 2026-12-12 (14:00 to 17:00)
+    // Create Return Trip: Mumbai -> Pune (14:00 to 17:00 UTC)
     const tripReturn = await CarTrip.create({
       operatorId,
-      tripNumber: "TRIP-20261212-MUM-PUN-01",
+      tripNumber: returnTripNumber,
       tripType: "ONE_WAY",
       carId: carMuvId,
       routeId: routeReturnId,
       vehicleCategory: "7-Passenger MUV",
       totalPhysicalSeats: 8,
       bookableCapacity: 7,
-      journeyDate: "2026-12-12",
-      departureAt: new Date("2026-12-12T14:00:00.000Z"),
-      estimatedArrivalAt: new Date("2026-12-12T17:00:00.000Z"),
+      journeyDate: returnDate,
+      departureAt: new Date(`${returnDate}T14:00:00.000Z`),
+      estimatedArrivalAt: new Date(`${returnDate}T17:00:00.000Z`),
       turnaroundBufferMinutes: 30,
       status: "Scheduled",
       bookingOpen: true,
@@ -340,7 +347,7 @@ describe("Car Search & Availability REST API (/api/v1/car)", () => {
         .query({
           source: "Pune",
           destination: "Mumbai",
-          journeyDate: "2026-12-10",
+          journeyDate: outboundDate,
           passengerCount: 2,
         });
 
@@ -348,7 +355,7 @@ describe("Car Search & Availability REST API (/api/v1/car)", () => {
       expect(res.body.data).toHaveLength(1);
 
       const trip = res.body.data[0];
-      expect(trip.tripNumber).toBe("TRIP-20261210-PUN-MUM-01");
+      expect(trip.tripNumber).toBe(outboundTripNumber);
       expect(trip.vehicleCategory).toBe("4-Passenger Sedan");
       expect(trip.bookableCapacity).toBe(4);
       expect(trip.availableSeatsCount).toBe(3); // FP, 2L, 2M (2R is booked, D is driver)
@@ -362,7 +369,7 @@ describe("Car Search & Availability REST API (/api/v1/car)", () => {
         .query({
           source: "Pune",
           destination: "Mumbai",
-          journeyDate: "2026-12-10",
+          journeyDate: outboundDate,
           passengerCount: 4, // Only 3 seats are available
         });
 
@@ -378,8 +385,8 @@ describe("Car Search & Availability REST API (/api/v1/car)", () => {
         .send({
           source: "Pune",
           destination: "Mumbai",
-          outboundDate: "2026-12-10",
-          returnDate: "2026-12-12",
+          outboundDate,
+          returnDate,
           passengerCount: 1,
         });
 
@@ -400,8 +407,8 @@ describe("Car Search & Availability REST API (/api/v1/car)", () => {
         .send({
           source: "Pune",
           destination: "Mumbai",
-          outboundDate: "2026-12-15",
-          returnDate: "2026-12-10", // Invalid: return before outbound
+          outboundDate: returnDate,
+          returnDate: outboundDate, // Invalid: return before outbound
         });
 
       expect(res.status).toBe(400);
