@@ -35,7 +35,10 @@ export const OperationalJobRun = model(
     finishedAt: Date,
     code: String,
   },
-  [{ keys: { jobKey: 1, startedAt: -1 } }],
+  [
+    { keys: { jobKey: 1, startedAt: -1 } },
+    { keys: { startedAt: 1 }, options: { expireAfterSeconds: 86400 } },
+  ],
 );
 export const OperationalIssue = model(
   "OperationalIssue",
