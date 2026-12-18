@@ -100,6 +100,13 @@ export async function getOwnerDashboard(
   let todaysCancelledTickets = 0;
   let todaysGrossRevenuePaise = 0;
   let todaysOwnerEarningsPaise = 0;
+  const periodSummary = {
+    bookings: 0,
+    bookedSeats: 0,
+    cancelledBookings: 0,
+    grossRevenuePaise: 0,
+    ownerEarningsPaise: 0,
+  };
 
   const dailyBuckets = new Map<
     string,
@@ -193,8 +200,14 @@ export async function getOwnerDashboard(
       if (b.status === "Confirmed") {
         dEntry.bookings += 1;
         dEntry.grossPaise += fin.grossPaise;
+        periodSummary.bookings += 1;
+        periodSummary.bookedSeats += seatCount;
+        periodSummary.grossRevenuePaise += fin.grossPaise;
+        periodSummary.ownerEarningsPaise += fin.ownerPayablePaise;
       } else if (b.status === "Cancelled") {
         dEntry.cancelled += 1;
+        periodSummary.cancelledBookings += 1;
+        periodSummary.ownerEarningsPaise += fin.ownerPayablePaise;
       }
       dEntry.ownerEarningsPaise += fin.ownerPayablePaise;
       dailyBuckets.set(createdIst, dEntry);
@@ -365,6 +378,7 @@ export async function getOwnerDashboard(
 
   return {
     period: range,
+    periodSummary,
     summary: {
       totalVehicles: allVehicleRows.length,
       activeVehicles,

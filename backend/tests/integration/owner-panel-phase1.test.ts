@@ -244,6 +244,52 @@ describe("Independent Vehicle Owner Panel — Phase 1 Integration", () => {
     });
   });
 
+  it("rotates and revokes an Expo owner's session and serves the owner tab endpoints", async () => {
+    const login = await request(app)
+      .post("/api/v1/auth/login")
+      .set("X-Aibus-Client", "owner-mobile")
+      .send({ email: "ownera@crs.test", password: "OwnerPass@2026" });
+    expect(login.status).toBe(200);
+    expect(login.headers["set-cookie"]).toBeUndefined();
+    const firstSession = login.body.data;
+    expect(firstSession.refreshToken).toMatch(/^[A-Za-z0-9_-]{64}$/);
+
+    const refreshed = await request(app)
+      .post("/api/v1/auth/refresh")
+      .set("X-Aibus-Client", "owner-mobile")
+      .send({ refreshToken: firstSession.refreshToken });
+    expect(refreshed.status).toBe(200);
+    const session = refreshed.body.data;
+    expect(session.refreshToken).not.toBe(firstSession.refreshToken);
+    const authorization = `Bearer ${session.accessToken}`;
+    for (const endpoint of [
+      "dashboard?preset=today", "vehicles?page=1", "trips?page=1",
+      "documents", "document-requests", "connections", "operators",
+      "bookings?page=1", "settlements", "reports", "profile", "notifications", "support",
+    ]) {
+      const response = await request(app)
+        .get(`/api/v1/owner/${endpoint}`)
+        .set("X-Aibus-Client", "owner-mobile")
+        .set("Authorization", authorization);
+      expect(response.status, endpoint).toBe(200);
+    }
+    const ticket = await request(app)
+      .post("/api/v1/owner/support")
+      .set("Authorization", authorization)
+      .send({ subject: "[SOS] Vehicle breakdown", category: "Other", message: "The vehicle is parked on the shoulder." });
+    expect(ticket.status).toBe(201);
+
+    const logout = await request(app)
+      .post("/api/v1/auth/logout")
+      .set("X-Aibus-Client", "owner-mobile")
+      .send({ refreshToken: session.refreshToken });
+    expect(logout.status).toBe(200);
+    const afterLogout = await request(app)
+      .get("/api/v1/owner/vehicles")
+      .set("Authorization", authorization);
+    expect(afterLogout.status).toBe(401);
+  });
+
   it("4-8. Admin assigns multi-operator vehicles & commercial agreements; Owner sees all channels & isolation", async () => {
     // Assign Car A1 -> Op1, Car A2 -> Op2 for Owner A; Car B1 -> Op1 for Owner B
     const a1 = await request(app)
@@ -441,6 +487,19 @@ describe("Independent Vehicle Owner Panel — Phase 1 Integration", () => {
       todaysGrossRevenuePaise: 180000,
       todaysOwnerEarningsPaise: 76000,
     });
+    expect(dashA.body.data.periodSummary).toEqual({
+      bookings: 2,
+      bookedSeats: 2,
+      cancelledBookings: 1,
+      grossRevenuePaise: 180000,
+      ownerEarningsPaise: 76000,
+    });
+    const yesterday = await request(app)
+      .get("/api/v1/owner/dashboard?preset=yesterday")
+      .set("Authorization", `Bearer ${ownerAToken}`);
+    expect(yesterday.status).toBe(200);
+    expect(yesterday.body.data.periodSummary.bookings).toBe(0);
+    expect(yesterday.body.data.summary.todaysBookings).toBe(2);
 
     // Isolation verification: Owner B only sees Car B1 and Booking B001
     const dashB = await request(app)
@@ -469,6 +528,15 @@ describe("Independent Vehicle Owner Panel — Phase 1 Integration", () => {
     expect(agentOnly.status).toBe(200);
     expect(agentOnly.body.data.bookings).toHaveLength(1);
     expect(agentOnly.body.data.bookings[0].pnr).toBe("PNR1002");
+    const mobileList = await request(app)
+      .get("/api/v1/owner/bookings?search=PNR1002&status=Confirmed&page=1")
+      .set("Authorization", `Bearer ${ownerAToken}`);
+    expect(mobileList.status).toBe(200);
+    expect(mobileList.body.data.pagination).toMatchObject({ pages: 1, total: 1 });
+    expect(mobileList.body.data.bookings[0]).toMatchObject({
+      bookingId: String(bookingAgent._id),
+      bookingStatus: "Confirmed",
+    });
 
     // Default read-only: cancelling operator booking fails with 403 OWNER_PERMISSION_DENIED
     const deniedCancel = await request(app)

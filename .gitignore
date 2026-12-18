@@ -18,3 +18,5 @@ backups/
 **/.temp/
 playwright-report/
 test-results/
+
+owner-mobile/

@@ -85,7 +85,7 @@ export async function principal(
   if (!session || !user)
     fail(401, "SESSION_REVOKED", "Your session has ended. Sign in again.");
   if (user!.role === "partner" && session!.client !== "partner") fail(401, "SESSION_CLIENT_MISMATCH", "Partner portal session required");
-  if (user!.role === "vehicle_owner" && session!.client !== "owner")
+  if (user!.role === "vehicle_owner" && session!.client !== "owner" && session!.client !== "owner-mobile")
     fail(401, "SESSION_CLIENT_MISMATCH", "Vehicle owner session required");
   if (
     user!.role !== "super_admin" &&
@@ -145,6 +145,7 @@ export async function sessionResponse(
   config: Config,
   family = randomUUID(),
   cookieName = "aibus_refresh",
+  ownerMobile = false,
 ) {
   const identity = await identityFor(user);
   const refresh = randomBytes(48).toString("base64url");
@@ -152,6 +153,7 @@ export async function sessionResponse(
     userId: user._id,
     family,
     client:
+      ownerMobile ? "owner-mobile" :
       cookieName === "aibus_owner_refresh" ? "owner" :
       cookieName === "aibus_partner_refresh" ? "partner" :
       cookieName === "aibus_agent_refresh"
@@ -162,9 +164,11 @@ export async function sessionResponse(
     refreshHash: hashToken(refresh),
     expiresAt: new Date(Date.now() + 7 * 86400000),
   });
-  setRefresh(res, refresh, config, cookieName);
+  if (!ownerMobile) setRefresh(res, refresh, config, cookieName);
+  res.set("Cache-Control", "no-store");
   return ok(res, {
     accessToken: signAccess(String(user._id), String(session._id), config),
+    ...(ownerMobile ? { refreshToken: refresh } : {}),
     expiresIn: 600,
     user: {
       id: String(user._id),

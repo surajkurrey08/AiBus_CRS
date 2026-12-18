@@ -24,6 +24,7 @@ import {
 import { AppError, asyncRoute, fail, ok, text } from "../utils/core.js";
 
 const authClient = (req: Request) =>
+  req.get("X-Aibus-Client") === "owner-mobile" ? "owner-mobile" :
   req.get("X-Aibus-Client") === "owner" ? "owner" :
   req.get("X-Aibus-Client") === "partner" ? "partner" :
   req.get("X-Aibus-Client") === "agent"
@@ -31,6 +32,18 @@ const authClient = (req: Request) =>
     : req.get("X-Aibus-Client") === "admin"
       ? "admin"
       : "operator";
+const ownerClient = (req: Request) => ["owner", "owner-mobile"].includes(authClient(req));
+const mobileRefreshToken = z.object({
+  refreshToken: z.string().regex(/^[A-Za-z0-9_-]{64}$/),
+}).strict();
+
+function readRefreshToken(req: Request) {
+  if (authClient(req) === "owner-mobile") {
+    const input = mobileRefreshToken.safeParse(req.body);
+    return input.success ? input.data.refreshToken : undefined;
+  }
+  return req.cookies?.[refreshCookieName(req)];
+}
 const refreshCookieName = (req: Request) =>
   authClient(req) === "owner" ? "aibus_owner_refresh" :
   authClient(req) === "partner" ? "aibus_partner_refresh" :
@@ -41,7 +54,7 @@ const refreshCookieName = (req: Request) =>
       : "aibus_refresh";
 async function clientIdentity(req: Request, user: any) {
   const identity = await identityFor(user);
-  if ((authClient(req) === "owner") !== (identity.role === "vehicle_owner"))
+  if (ownerClient(req) !== (identity.role === "vehicle_owner"))
     fail(403, "OWNER_PORTAL_REQUIRED", "Use the correct workspace for this account");
   if ((authClient(req) === "partner") !== (identity.role === "partner")) fail(403, "PARTNER_PORTAL_REQUIRED", "Use the correct organization portal");
   if (authClient(req) === "agent" && identity.role !== "agent")
@@ -141,8 +154,8 @@ export function authRouter(config: Config, limiter: Limiter) {
     "/login",
     rateLimit(limiter, "login", 10, 900),
     asyncRoute(async (req, res) => {
-      const input = (authClient(req) === "owner" ? credentials.extend({ email: z.string().trim().min(3).max(254).transform(v => v.toLowerCase()) }) : credentials).parse(req.body);
-      const loginFilter = authClient(req) === "owner" && !input.email.includes("@") ? { ownerLoginId: input.email, role: "vehicle_owner" } : { email: input.email };
+      const input = (ownerClient(req) ? credentials.extend({ email: z.string().trim().min(3).max(254).transform(v => v.toLowerCase()) }) : credentials).parse(req.body);
+      const loginFilter = ownerClient(req) && !input.email.includes("@") ? { ownerLoginId: input.email, role: "vehicle_owner" } : { email: input.email };
       const user = await User.findOne({ ...loginFilter, active: true })
         .select("+passwordHash")
         .lean();
@@ -184,21 +197,24 @@ export function authRouter(config: Config, limiter: Limiter) {
         config,
         undefined,
         refreshCookieName(req),
+        authClient(req) === "owner-mobile",
       );
     }),
   );
   router.post(
     "/refresh",
     asyncRoute(async (req, res) => {
-      const token = req.cookies?.[refreshCookieName(req)];
+      const client = authClient(req);
+      const isMobile = client === "owner-mobile";
+      const token = readRefreshToken(req);
       if (typeof token !== "string" || token.length > 128)
         fail(401, "UNAUTHENTICATED", "Refresh session is missing");
       const tokenHash = hashToken(token);
       const old = await Session.findOne({ refreshHash: tokenHash }).lean();
       if (!old) fail(401, "UNAUTHENTICATED", "Refresh session is invalid");
       if (
-        (old!.client && old!.client !== authClient(req)) ||
-        (authClient(req) === "agent" && old!.client !== "agent")
+        (old!.client && old!.client !== client) ||
+        ((client === "agent" || isMobile) && old!.client !== client)
       )
         fail(
           401,
@@ -210,7 +226,7 @@ export function authRouter(config: Config, limiter: Limiter) {
           { family: old!.family, revokedAt: null },
           { $set: { revokedAt: new Date() } },
         );
-        clearRefresh(res, config, refreshCookieName(req));
+        if (!isMobile) clearRefresh(res, config, refreshCookieName(req));
         fail(
           401,
           "TOKEN_REUSE",
@@ -263,13 +279,15 @@ export function authRouter(config: Config, limiter: Limiter) {
             { family: old!.family, revokedAt: null },
             { $set: { revokedAt: new Date() } },
           );
-          clearRefresh(res, config, refreshCookieName(req));
+          if (!isMobile) clearRefresh(res, config, refreshCookieName(req));
         }
         throw error;
       }
-      setRefresh(res, fresh, config, refreshCookieName(req));
+      if (!isMobile) setRefresh(res, fresh, config, refreshCookieName(req));
+      res.set("Cache-Control", "no-store");
       ok(res, {
         accessToken: signAccess(String(user!._id), newId, config),
+        ...(isMobile ? { refreshToken: fresh } : {}),
         expiresIn: 600,
         user: {
           id: String(user!._id),
@@ -284,22 +302,23 @@ export function authRouter(config: Config, limiter: Limiter) {
   router.post(
     "/logout",
     asyncRoute(async (req, res) => {
-      const token = req.cookies?.[refreshCookieName(req)];
+      const client = authClient(req);
+      const token = readRefreshToken(req);
       if (typeof token === "string") {
         const session = await Session.findOne({
           refreshHash: hashToken(token),
         }).lean();
         if (
           session &&
-          (!session.client || session.client === authClient(req)) &&
-          (authClient(req) !== "agent" || session.client === "agent")
+            (!session.client || session.client === client) &&
+            (!["agent", "owner-mobile"].includes(client) || session.client === client)
         )
           await Session.updateMany(
             { family: session.family, revokedAt: null },
             { $set: { revokedAt: new Date() } },
           );
       }
-      clearRefresh(res, config, refreshCookieName(req));
+      if (client !== "owner-mobile") clearRefresh(res, config, refreshCookieName(req));
       ok(res, { loggedOut: true });
     }),
   );

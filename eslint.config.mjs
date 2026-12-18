@@ -6,7 +6,7 @@ import ts from 'typescript-eslint';
 export default ts.config(
   { ignores: ['**/dist/**', '**/node_modules/**', '.cache/**', 'backups/**', 'playwright-report/**', 'test-results/**'] },
   {
-    files: ['{frontend,admin,partner,backend}/src/**/*.{ts,tsx}', 'backend/tests/**/*.ts', 'integrations/**/*.ts', 'tests/**/*.ts'],
+    files: ['{frontend,admin,partner,backend,owner-mobile}/src/**/*.{ts,tsx}', 'backend/tests/**/*.ts', 'integrations/**/*.ts', 'tests/**/*.ts'],
     languageOptions: { parser: ts.parser, parserOptions: { ecmaFeatures: { jsx: true } } },
     rules: {
       ...js.configs.recommended.rules,

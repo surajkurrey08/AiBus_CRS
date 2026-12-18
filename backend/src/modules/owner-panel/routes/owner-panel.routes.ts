@@ -158,7 +158,8 @@ export function ownerPanelRouter(config: Config) {
       const q = ownerDashboardQuerySchema.parse(req.query);
       const dashboard = await getOwnerDashboard(ctx, q);
       if (!ctx.permissions.has("finance:view")) {
-        return ok(res, { period: dashboard.period, summary: Object.fromEntries(Object.entries(dashboard.summary).filter(([key]) => !/Paise|revenue|earning|settlement|payment/i.test(key))), charts: {}, recentBookings: [], upcomingTrips: [], recentFinancialTransactions: [], filters: { vehicles: [], operators: [] }, financeVisible: false });
+        const { bookings, bookedSeats, cancelledBookings } = dashboard.periodSummary;
+        return ok(res, { period: dashboard.period, periodSummary: { bookings, bookedSeats, cancelledBookings }, summary: Object.fromEntries(Object.entries(dashboard.summary).filter(([key]) => !/Paise|revenue|earning|settlement|payment/i.test(key))), charts: {}, recentBookings: [], upcomingTrips: [], recentFinancialTransactions: [], filters: { vehicles: [], operators: [] }, financeVisible: false });
       }
       ok(res, dashboard);
     }),
