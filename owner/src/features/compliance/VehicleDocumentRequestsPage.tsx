@@ -1,6 +1,7 @@
 import "../../../../integrations/owner-connections/document-workflow.css";
 import { DocumentScanReview } from "../../../../integrations/owner-connections/DocumentScanReview";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import "./document-upload.css";
 import { ownerPanelApi } from "../../api";
 
 function caseBadgeTone(status: string) {
@@ -105,8 +106,10 @@ export function VehicleDocumentRequestsPage() {
     }
   }
 
-  async function selectCase(caseId: string) {
-    if (scanning || busy) return;
+  async function selectCase(caseId: string, assistance = false) {
+    if (scanning || busy || loading) return;
+    setLoading(true);
+    setNotice("");
     setSelectedId(caseId);
     setEditingDoc(null);
     setAssistOpen(false);
@@ -114,8 +117,27 @@ export function VehicleDocumentRequestsPage() {
     try {
       const det = await ownerPanelApi.documentRequestDetail(caseId);
       setDetail(det.data);
+      setAssistOpen(assistance);
+      if (!assistance) {
+        const next = det.data.checklist?.find((doc: any) =>
+          [
+            "Missing",
+            "Draft",
+            "Correction Required",
+            "Rejected",
+            "Expired",
+          ].includes(doc.effectiveState),
+        );
+        if (next) openEditorForDoc(next);
+        else
+          setNotice(
+            "No uploads pending. Choose Replace in the checklist to update a file.",
+          );
+      }
     } catch (e: any) {
       setError(e?.message || "Failed to load verification case detail");
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -252,9 +274,9 @@ export function VehicleDocumentRequestsPage() {
           !item.attachmentId &&
           item.effectiveState !== "Not Applicable",
       );
-      setEditingDoc(null);
       await loadAll(detail.id);
       if (next && !asDraft) openEditorForDoc(next);
+      else setEditingDoc(null);
     } catch (err: any) {
       setError(err?.message || "Failed to save document");
     } finally {
@@ -262,10 +284,35 @@ export function VehicleDocumentRequestsPage() {
     }
   }
 
-  const editor = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (editingDoc) editor.current?.scrollIntoView?.({ block: "start" });
+  const assistanceDialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = assistanceDialog.current;
+    if (!dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [assistOpen]);
+
+  function closeAssistance() {
+    if (busy) return;
+    setAssistOpen(false);
+    setError("");
+  }
+
+  const editor = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = editor.current;
+    if (!dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
   }, [editingDoc]);
+
+  function closeEditor() {
+    if (busy || scanning) return;
+    setEditingDoc(null);
+    setReviewFiles([]);
+    setNotice("");
+    setError("");
+  }
 
   const drafts = (detail?.checklist || []).filter(
     (doc: any) =>
@@ -331,8 +378,12 @@ export function VehicleDocumentRequestsPage() {
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      {notice && <div className="op-alert success">{notice}</div>}
-      {error && <div className="op-alert error">{error}</div>}
+      {!editingDoc && !assistOpen && notice && (
+        <div className="op-alert success">{notice}</div>
+      )}
+      {!editingDoc && !assistOpen && error && (
+        <div className="op-alert error">{error}</div>
+      )}
 
       <div className="document-summary">
         <div>
@@ -461,10 +512,7 @@ export function VehicleDocumentRequestsPage() {
                       <button
                         type="button"
                         className="op-btn"
-                        onClick={async () => {
-                          await selectCase(c.id);
-                          setAssistOpen(true);
-                        }}
+                        onClick={() => void selectCase(c.id, true)}
                       >
                         Request Admin Assistance
                       </button>
@@ -512,11 +560,13 @@ export function VehicleDocumentRequestsPage() {
               <button
                 type="button"
                 className="op-btn"
-                onClick={() => setAssistOpen((v) => !v)}
+                disabled={loading || busy || scanning}
+                onClick={() => {
+                  setError("");
+                  setAssistOpen(true);
+                }}
               >
-                {assistOpen
-                  ? "Close WhatsApp Assistance"
-                  : "Option B: Request Admin Assistance"}
+                Request Admin Assistance
               </button>
               {drafts.length > 0 && !editingDoc && (
                 <button
@@ -532,304 +582,274 @@ export function VehicleDocumentRequestsPage() {
           </div>
 
           {assistOpen && (
-            <div
-              style={{
-                border: "1px solid #86efac",
-                background: "#f0fdf4",
-                borderRadius: 12,
-                padding: 16,
-                display: "grid",
-                gap: 12,
+            <dialog
+              ref={assistanceDialog}
+              className="op-upload-dialog op-assistance-dialog"
+              aria-labelledby="assistance-title"
+              onCancel={(event) => {
+                event.preventDefault();
+                closeAssistance();
               }}
             >
-              <div>
-                <h4 style={{ margin: "0 0 4px", color: "#14532d" }}>
-                  Admin-Assisted WhatsApp Document Submission
-                </h4>
-                <p style={{ margin: 0, fontSize: 13, color: "#166534" }}>
-                  Send your vehicle documents manually via WhatsApp to our
-                  official TripCRS Admin Desk:{" "}
-                  <strong>{detail.whatsapp?.whatsappNumber}</strong>. An
-                  authorized Admin executive will upload them to your vehicle
-                  checklist, after which a verification officer will review and
-                  approve them.
-                </p>
-              </div>
-              <pre
-                style={{
-                  margin: 0,
-                  padding: 12,
-                  background: "#ffffff",
-                  border: "1px solid #bbf7d0",
-                  borderRadius: 8,
-                  fontSize: 12.5,
-                  whiteSpace: "pre-wrap",
-                }}
-              >
-                {detail.whatsapp?.prefillMessage}
-              </pre>
               <form
-                onSubmit={(e) => void handleRequestAssistance(e)}
-                style={{ display: "grid", gap: 10 }}
+                className="document-editor"
+                onSubmit={handleRequestAssistance}
               >
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                    gap: 10,
-                  }}
-                >
+                <div className="op-upload-heading">
+                  <div>
+                    <small>
+                      {detail.vehicleRegistration} ? {detail.requestCode}
+                    </small>
+                    <h2 id="assistance-title">Request Admin Assistance</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="op-btn"
+                    disabled={busy}
+                    onClick={closeAssistance}
+                  >
+                    Close
+                  </button>
+                </div>
+                <div className="op-upload-body">
+                  <p style={{ margin: 0 }}>
+                    Send your documents through WhatsApp. The admin team will
+                    add them to your checklist for verification.
+                  </p>
                   <label className="op-field">
-                    Your WhatsApp Number (optional)
+                    Your WhatsApp number (optional)
                     <input
+                      type="tel"
+                      autoComplete="tel"
                       value={assistPhone}
                       onChange={(e) => setAssistPhone(e.target.value)}
-                      placeholder="+91..."
                     />
                   </label>
                   <label className="op-field">
-                    Notes for Admin Desk (optional)
-                    <input
+                    Notes for admin (optional)
+                    <textarea
+                      rows={2}
                       value={assistNotes}
                       onChange={(e) => setAssistNotes(e.target.value)}
-                      placeholder="e.g. Sending RC & Insurance via WhatsApp today"
                     />
                   </label>
+                  {detail.latestAssistance && (
+                    <small>
+                      Request status ? {detail.latestAssistance.status}
+                    </small>
+                  )}
                 </div>
-                <div
-                  style={{
-                    display: "flex",
-                    gap: 10,
-                    flexWrap: "wrap",
-                    alignItems: "center",
-                  }}
-                >
-                  <button
-                    type="submit"
-                    className="op-btn primary"
-                    disabled={busy || scanning}
-                  >
-                    Create / Update Admin Assistance Request
-                  </button>
+                <div className="op-upload-actions">
+                  {error && (
+                    <div className="op-alert error" role="alert">
+                      {error}
+                    </div>
+                  )}
                   {detail.whatsapp?.whatsappUrl && (
                     <a
                       href={detail.whatsapp.whatsappUrl}
                       target="_blank"
                       rel="noreferrer"
                       className="op-btn"
-                      style={{
-                        background: "#16a34a",
-                        color: "#fff",
-                        borderColor: "#15803d",
-                        textDecoration: "none",
-                      }}
                     >
-                      Open WhatsApp with Prefilled Message
+                      Open WhatsApp
                     </a>
+                  )}
+                  <button
+                    type="submit"
+                    className="op-btn primary"
+                    disabled={busy}
+                  >
+                    {busy
+                      ? "Saving..."
+                      : detail.latestAssistance
+                        ? "Update request"
+                        : "Submit request"}
+                  </button>
+                </div>
+              </form>
+            </dialog>
+          )}
+
+          {editingDoc && (
+            <dialog
+              ref={editor}
+              className="op-upload-dialog"
+              aria-labelledby="upload-title"
+              onCancel={(event) => {
+                event.preventDefault();
+                closeEditor();
+              }}
+            >
+              <form
+                key={editingDoc.id || editingDoc.documentType}
+                className="document-editor"
+                onSubmit={(e) => void saveChecklistDoc(e, false)}
+              >
+                <div className="op-upload-heading">
+                  <div>
+                    <small>
+                      {detail.vehicleRegistration} · {detail.requestCode}
+                    </small>
+                    <h2 id="upload-title">
+                      Upload / Update: {editingDoc.documentType}
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="op-btn"
+                    disabled={busy || scanning}
+                    onClick={closeEditor}
+                  >
+                    Close
+                  </button>
+                </div>
+                <div className="op-upload-body">
+                  {notice && (
+                    <div role="status" className="op-alert success">
+                      {notice}
+                    </div>
+                  )}
+                  {editingDoc.verificationInstructions && (
+                    <div style={{ fontSize: 12.5, color: "var(--op-muted)" }}>
+                      Instructions: {editingDoc.verificationInstructions}
+                    </div>
+                  )}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns:
+                        "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
+                      gap: 10,
+                    }}
+                  >
+                    <strong style={{ gridColumn: "1 / -1" }}>
+                      1. Attach files · PDF, JPG or PNG, up to 8 MB each
+                    </strong>
+                    <label className="op-field">
+                      {editingDoc.requiresFrontAndBack
+                        ? "Front Side File (PDF/JPG/PNG)"
+                        : "Document File (PDF/JPG/PNG)"}
+                      <input
+                        type="file"
+                        disabled={busy || scanning}
+                        accept=".pdf,.jpg,.jpeg,.png"
+                        onChange={(e) => void handleFileSelect(e, "front")}
+                      />
+                    </label>
+                    {editingDoc.requiresFrontAndBack && (
+                      <label className="op-field">
+                        Back Side File (PDF/JPG/PNG)
+                        <input
+                          type="file"
+                          disabled={busy || scanning}
+                          accept=".pdf,.jpg,.jpeg,.png"
+                          onChange={(e) => void handleFileSelect(e, "back")}
+                        />
+                      </label>
+                    )}
+
+                    <strong style={{ gridColumn: "1 / -1" }}>
+                      2. Check document details against the original
+                    </strong>
+                    <label className="op-field">
+                      Document Number
+                      <input
+                        value={docForm.documentNumber}
+                        onChange={(e) =>
+                          setDocForm({
+                            ...docForm,
+                            documentNumber: e.target.value,
+                          })
+                        }
+                      />
+                    </label>
+                    <label className="op-field">
+                      Issuing Authority
+                      <input
+                        value={docForm.issuingAuthority}
+                        onChange={(e) =>
+                          setDocForm({
+                            ...docForm,
+                            issuingAuthority: e.target.value,
+                          })
+                        }
+                      />
+                    </label>
+                    <label className="op-field">
+                      Issue Date
+                      <input
+                        type="date"
+                        value={docForm.issueDate}
+                        onChange={(e) =>
+                          setDocForm({ ...docForm, issueDate: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label className="op-field">
+                      Expiry Date{" "}
+                      {editingDoc.expiryRequired ? "*" : "(Optional)"}
+                      <input
+                        type="date"
+                        required={Boolean(
+                          editingDoc.expiryRequired && !docForm.saveAsDraft,
+                        )}
+                        value={docForm.expiryDate}
+                        onChange={(e) =>
+                          setDocForm({ ...docForm, expiryDate: e.target.value })
+                        }
+                      />
+                    </label>
+                  </div>
+                  <strong>3. Review and confirm</strong>
+                  <DocumentScanReview
+                    compact
+                    files={reviewFiles}
+                    scan={reviewScan}
+                    number={docForm.documentNumber}
+                    expiry={docForm.expiryDate}
+                    confirmed={reviewed}
+                    onConfirm={setReviewed}
+                  />
+                  {scanning && (
+                    <div role="status">
+                      Uploading and scanning... {uploadProgress}%
+                    </div>
+                  )}
+                  <label className="op-field">
+                    Remarks (optional)
+                    <input
+                      value={docForm.notes}
+                      onChange={(e) =>
+                        setDocForm({ ...docForm, notes: e.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+                <div className="op-upload-actions">
+                  {error && (
+                    <div className="op-alert error" role="alert">
+                      {error}
+                    </div>
                   )}
                   <button
                     type="button"
                     className="op-btn"
-                    onClick={() => {
-                      if (
-                        detail.whatsapp?.prefillMessage &&
-                        navigator.clipboard
-                      ) {
-                        void navigator.clipboard.writeText(
-                          detail.whatsapp.prefillMessage,
-                        );
-                        setNotice(
-                          "Prefilled WhatsApp message copied to clipboard.",
-                        );
-                      }
-                    }}
+                    disabled={busy || scanning}
+                    onClick={(e) => void saveChecklistDoc(e as any, true)}
                   >
-                    Copy Reference Message
+                    Save as Draft
+                  </button>
+                  <button
+                    type="submit"
+                    className="op-btn primary"
+                    disabled={busy || scanning}
+                  >
+                    Confirm & Next
                   </button>
                 </div>
               </form>
-              {detail.latestAssistance && (
-                <div style={{ fontSize: 12.5, color: "#166534" }}>
-                  Latest Assistance Status:{" "}
-                  <strong>{detail.latestAssistance.status}</strong> · Channel:{" "}
-                  {detail.latestAssistance.channel}
-                  {detail.latestAssistance.receivedAt &&
-                    ` · Docs received at ${formatDateTime(detail.latestAssistance.receivedAt)}`}
-                </div>
-              )}
-            </div>
-          )}
-
-          {editingDoc && (
-            <form
-              ref={editor}
-              key={editingDoc.documentType}
-              className="document-editor"
-              onSubmit={(e) => void saveChecklistDoc(e, false)}
-              style={{
-                scrollMarginTop: 90,
-                border: "1px solid #d8e1ed",
-                borderRadius: 12,
-                padding: 16,
-                background: "#f8fafc",
-                display: "grid",
-                gap: 12,
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <h4 style={{ margin: 0 }}>
-                  Upload / Update: {editingDoc.documentType}
-                </h4>
-                <button
-                  type="button"
-                  className="op-btn"
-                  disabled={busy || scanning}
-                  onClick={() => setEditingDoc(null)}
-                >
-                  Close
-                </button>
-              </div>
-              {editingDoc.verificationInstructions && (
-                <div style={{ fontSize: 12.5, color: "var(--op-muted)" }}>
-                  Instructions: {editingDoc.verificationInstructions}
-                </div>
-              )}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-                  gap: 10,
-                }}
-              >
-                <strong style={{ gridColumn: "1 / -1" }}>
-                  1. Attach files · PDF, JPG or PNG, up to 8 MB each
-                </strong>
-                <label className="op-field">
-                  {editingDoc.requiresFrontAndBack
-                    ? "Front Side File (PDF/JPG/PNG)"
-                    : "Document File (PDF/JPG/PNG)"}
-                  <input
-                    type="file"
-                    disabled={busy || scanning}
-                    accept=".pdf,.jpg,.jpeg,.png"
-                    onChange={(e) => void handleFileSelect(e, "front")}
-                  />
-                </label>
-                {editingDoc.requiresFrontAndBack && (
-                  <label className="op-field">
-                    Back Side File (PDF/JPG/PNG)
-                    <input
-                      type="file"
-                      disabled={busy || scanning}
-                      accept=".pdf,.jpg,.jpeg,.png"
-                      onChange={(e) => void handleFileSelect(e, "back")}
-                    />
-                  </label>
-                )}
-
-                <strong style={{ gridColumn: "1 / -1" }}>
-                  2. Check document details against the original
-                </strong>
-                <label className="op-field">
-                  Document Number
-                  <input
-                    value={docForm.documentNumber}
-                    onChange={(e) =>
-                      setDocForm({ ...docForm, documentNumber: e.target.value })
-                    }
-                  />
-                </label>
-                <label className="op-field">
-                  Issuing Authority
-                  <input
-                    value={docForm.issuingAuthority}
-                    onChange={(e) =>
-                      setDocForm({
-                        ...docForm,
-                        issuingAuthority: e.target.value,
-                      })
-                    }
-                  />
-                </label>
-                <label className="op-field">
-                  Issue Date
-                  <input
-                    type="date"
-                    value={docForm.issueDate}
-                    onChange={(e) =>
-                      setDocForm({ ...docForm, issueDate: e.target.value })
-                    }
-                  />
-                </label>
-                <label className="op-field">
-                  Expiry Date {editingDoc.expiryRequired ? "*" : "(Optional)"}
-                  <input
-                    type="date"
-                    required={Boolean(
-                      editingDoc.expiryRequired && !docForm.saveAsDraft,
-                    )}
-                    aria-describedby="expiry-confirm-note"
-                    value={docForm.expiryDate}
-                    onChange={(e) =>
-                      setDocForm({ ...docForm, expiryDate: e.target.value })
-                    }
-                  />
-                  <small id="expiry-confirm-note">
-                    For PDFs, only the first page is scanned.
-                  </small>
-                </label>
-              </div>
-              <p style={{ margin: 0 }}>
-                Confirm &amp; Next sends this document for verification and
-                opens the next missing document.
-              </p>
-              <strong>3. Review and send for verification</strong>
-              <DocumentScanReview
-                files={reviewFiles}
-                scan={reviewScan}
-                number={docForm.documentNumber}
-                expiry={docForm.expiryDate}
-                confirmed={reviewed}
-                onConfirm={setReviewed}
-              />
-              {uploadProgress > 0 && (
-                <div style={{ fontSize: 12, color: "#15803d" }}>
-                  Upload progress: {uploadProgress}% (stored privately in vault)
-                </div>
-              )}
-              <label className="op-field">
-                Additional Remarks
-                <input
-                  value={docForm.notes}
-                  onChange={(e) =>
-                    setDocForm({ ...docForm, notes: e.target.value })
-                  }
-                />
-              </label>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  className="op-btn"
-                  disabled={busy || scanning}
-                  onClick={(e) => void saveChecklistDoc(e as any, true)}
-                >
-                  Save as Draft
-                </button>
-                <button
-                  type="submit"
-                  className="op-btn primary"
-                  disabled={busy || scanning}
-                >
-                  Confirm & Next
-                </button>
-              </div>
-            </form>
+            </dialog>
           )}
 
           <div>
@@ -911,7 +931,12 @@ export function VehicleDocumentRequestsPage() {
                         <button
                           type="button"
                           className="op-btn"
-                          onClick={() => openEditorForDoc(item)}
+                          disabled={loading || busy || scanning}
+                          onClick={() => {
+                            setNotice("");
+                            setError("");
+                            openEditorForDoc(item);
+                          }}
                         >
                           {item.effectiveState === "Rejected" ||
                           item.effectiveState === "Correction Required"

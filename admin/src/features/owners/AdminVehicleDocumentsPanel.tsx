@@ -1,6 +1,7 @@
+import "./document-queue.css";
 import "../../../../integrations/owner-connections/document-workflow.css";
 import { DocumentScanReview } from "../../../../integrations/owner-connections/DocumentScanReview";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   api,
   fetchPlatformAttachmentBlobUrl,
@@ -124,7 +125,13 @@ function ReviewFile({ id, side }: { id: string; side: string }) {
   );
 }
 
-export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
+export function AdminVehicleDocumentsPanel({
+  user,
+  assistanceCaseId,
+}: {
+  user: Identity;
+  assistanceCaseId?: string;
+}) {
   const canAssist =
     canPlatform(user, "platform:documents:assist") ||
     canPlatform(user, "platform:operators:write");
@@ -137,7 +144,9 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
   const [reviewScan, setReviewScan] = useState<any>(null);
   const [reviewed, setReviewed] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [tab, setTab] = useState<string>("all");
+  const [tab, setTab] = useState<string>(
+    assistanceCaseId === undefined ? "all" : "assistance_requested",
+  );
   const [search, setSearch] = useState("");
   const [submissionMode, setSubmissionMode] = useState("");
   const [data, setData] = useState<any>({
@@ -146,6 +155,10 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
     workflowSettings: {},
   });
   const [team, setTeam] = useState<any[]>([]);
+  const [caseId, setCaseId] = useState(() =>
+    new URLSearchParams(window.location.search).get("documentCase"),
+  );
+  const [caseLoading, setCaseLoading] = useState(false);
   const [selectedCase, setSelectedCase] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -260,23 +273,60 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
     }
   }
 
-  async function openCaseDetail(caseId: string) {
+  function navigateCase(nextCaseId: string | null) {
     if (scanning || busy) return;
-    setError(null);
-    try {
-      const det = await api<any>(
-        `/platform/vehicle-document-requests/${caseId}`,
-      );
-      setSelectedCase(det.data);
-      setReviewed(false);
-      setReviewFiles([]);
-      setReviewScan(null);
-      setUploadTargetDoc(null);
-      setVerifyTarget(null);
-    } catch (e: any) {
-      setError(e?.message || "Failed to load case details");
-    }
+    const url = new URL(window.location.href);
+    if (nextCaseId) url.searchParams.set("documentCase", nextCaseId);
+    else url.searchParams.delete("documentCase");
+    if (url.href !== window.location.href)
+      window.history.pushState(null, "", url);
+    setCaseId(nextCaseId);
   }
+
+  useEffect(() => {
+    const syncCase = () =>
+      setCaseId(
+        new URLSearchParams(window.location.search).get("documentCase"),
+      );
+    window.addEventListener("popstate", syncCase);
+    return () => window.removeEventListener("popstate", syncCase);
+  }, []);
+
+  useEffect(() => {
+    if (assistanceCaseId !== undefined) navigateCase(assistanceCaseId || null);
+  }, [assistanceCaseId]);
+
+  useEffect(() => {
+    setSelectedCase(null);
+    setNotice(null);
+    setError(null);
+    setReviewed(false);
+    setReviewFiles([]);
+    setReviewScan(null);
+    setUploadTargetDoc(null);
+    setVerifyTarget(null);
+    if (!caseId) return;
+    const controller = new AbortController();
+    setCaseLoading(true);
+    window.scrollTo({ top: 0 });
+    void api<any>(
+      `/platform/vehicle-document-requests/${encodeURIComponent(caseId)}`,
+      {
+        signal: controller.signal,
+      },
+    )
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setSelectedCase(data);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted)
+          setError(error?.message || "Failed to load case details");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCaseLoading(false);
+      });
+    return () => controller.abort();
+  }, [caseId]);
 
   async function loadConfig() {
     try {
@@ -327,9 +377,9 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
     }
   }
 
-  async function handleUpdateAssistance(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selectedCase) return;
+  async function handleUpdateAssistance(markReceived = false) {
+    if (!selectedCase || busy || scanning) return;
+    const status = markReceived ? "Documents Received" : assistForm.status;
     setBusy(true);
     setError(null);
     try {
@@ -338,15 +388,18 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
         {
           method: "POST",
           body: JSON.stringify({
-            status: assistForm.status,
-            senderPhone: assistForm.senderPhone || undefined,
-            receivedReferenceNumber:
-              assistForm.receivedReferenceNumber || undefined,
-            notes: assistForm.notes || undefined,
+            status,
+            senderPhone: markReceived
+              ? undefined
+              : assistForm.senderPhone || undefined,
+            receivedReferenceNumber: markReceived
+              ? undefined
+              : assistForm.receivedReferenceNumber || undefined,
+            notes: markReceived ? undefined : assistForm.notes || undefined,
           }),
         },
       );
-      setNotice(`Assistance updated: ${assistForm.status}`);
+      setNotice(`Assistance updated: ${status}`);
       await loadQueue(selectedCase.id);
     } catch (e: any) {
       setError(e?.message || "Failed to update WhatsApp assistance status");
@@ -479,11 +532,15 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
     }
   }
 
-  const reviewPanel = useRef<HTMLFormElement>(null);
+  const reviewPanel = useRef<HTMLDialogElement>(null);
   const reviewDoc = verifyTarget?.doc;
-  useEffect(() => {
-    if (reviewDoc) reviewPanel.current?.scrollIntoView?.({ block: "start" });
-  }, [reviewDoc]);
+  const reviewOpen = Boolean(verifyTarget);
+  useLayoutEffect(() => {
+    const dialog = reviewPanel.current;
+    if (!dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [reviewOpen]);
   function needsOtherReviewer(doc: any) {
     return Boolean(
       selectedCase?.workflowSettings?.enforceMakerChecker &&
@@ -491,17 +548,22 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
       String(doc.uploadedByUserId) === String(user.id || user.userId),
     );
   }
+  const hasReviewFile = Boolean(
+    reviewDoc?.attachmentId || reviewDoc?.backAttachmentId,
+  );
   const reasonRequired =
+    (verifyTarget?.decision === "Approved" && !hasReviewFile) ||
     verifyTarget?.decision === "Rejected" ||
     verifyTarget?.decision === "Correction Required";
-  async function handleVerifyDecision(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleVerifyDecision(override?: "Approved") {
+    const decision = override || verifyTarget?.decision;
     if (
-      !verifyTarget?.decision ||
+      !verifyTarget ||
+      !decision ||
       !selectedCase ||
       busy ||
-      (reasonRequired && !verifyReason.trim()) ||
-      (verifyTarget.decision === "Approved" && needsOtherReviewer(reviewDoc))
+      (!override && reasonRequired && verifyReason.trim().length < 3) ||
+      (decision === "Approved" && needsOtherReviewer(reviewDoc))
     )
       return;
     setBusy(true);
@@ -512,14 +574,12 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
         {
           method: "POST",
           body: JSON.stringify({
-            decision: verifyTarget.decision,
-            reason: verifyReason.trim() || undefined,
+            decision,
+            reason: override ? undefined : verifyReason.trim() || undefined,
           }),
         },
       );
-      setNotice(
-        `${verifyTarget.doc.documentType} marked ${verifyTarget.decision}.`,
-      );
+      setNotice(`${verifyTarget.doc.documentType} marked ${decision}.`);
       setVerifyTarget(null);
       setVerifyReason("");
       const refreshed = await loadQueue(selectedCase.id);
@@ -547,12 +607,96 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
     }
   }
 
-  const editor = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (uploadTargetDoc) editor.current?.scrollIntoView?.({ block: "start" });
-  }, [uploadTargetDoc]);
+  const editor = useRef<HTMLDialogElement>(null);
+  const uploadOpen = Boolean(uploadTargetDoc);
+  useLayoutEffect(() => {
+    const dialog = editor.current;
+    if (!dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [uploadOpen]);
+
+  function openDocumentUpload(doc: any) {
+    if (scanning || busy) return;
+    setError(null);
+    setReviewFiles([]);
+    setReviewScan(doc.attachment?.scanReview || null);
+    setReviewed(false);
+    setVerifyTarget(null);
+    setUploadTargetDoc(doc);
+    setUploadForm({
+      documentType: doc.documentType,
+      documentNumber: doc.documentNumber || "",
+      issuingAuthority: doc.issuingAuthority || "",
+      issueDate: doc.issueDate || "",
+      expiryDate: doc.expiryDate || "",
+      attachmentId: doc.attachmentId || null,
+      backAttachmentId: doc.backAttachmentId || null,
+      uploadSource: "ADMIN_ASSISTED_WHATSAPP",
+      notes: doc.notes || "",
+      saveAsDraft: false,
+    });
+  }
+
+  function openDocumentReview(doc: any) {
+    if (busy || scanning) return;
+    setUploadTargetDoc(null);
+    setVerifyReason("");
+    setNotice("");
+    setError(null);
+    setVerifyTarget({ doc, decision: "" });
+  }
 
   const kpis = data.kpis || {};
+  const readyToReview =
+    selectedCase?.checklist?.filter(
+      (doc: any) =>
+        doc.effectiveState === "Pending Verification" &&
+        !needsOtherReviewer(doc),
+    ) || [];
+  const assistance = selectedCase?.latestAssistance;
+  const sender = (
+    assistance?.senderPhone ||
+    selectedCase?.owner?.phone ||
+    ""
+  ).replace(/[^\d]/g, "");
+  const whatsappRecipient =
+    sender.length === 10 ? "91" + sender : sender.replace(/^00/, "");
+  const hasChatNumber = /^\d{11,15}$/.test(whatsappRecipient);
+  const whatsappStatus = !assistance
+    ? "No WhatsApp request"
+    : assistance.receivedAt
+      ? "Files marked as received"
+      : assistance.status === "Requested"
+        ? "Owner requested WhatsApp assistance"
+        : assistance.status;
+  const documents = selectedCase?.checklist || [];
+  const isCompleted = (doc: any) =>
+    ["Valid", "Expiring Soon", "Not Applicable"].includes(doc.effectiveState);
+  const checklist = [
+    ...documents.filter((doc: any) => !isCompleted(doc)),
+    ...documents.filter(isCompleted),
+  ];
+  const workQueues = [
+    {
+      id: "pending_verification",
+      label: "Verify documents",
+      count: kpis.pendingVerification,
+      hint: "Review files submitted for approval",
+    },
+    {
+      id: "assistance_requested",
+      label: "Help owners",
+      count: kpis.assistanceRequested,
+      hint: "Open WhatsApp assistance requests",
+    },
+    {
+      id: "documents_received",
+      label: "Process received files",
+      count: kpis.whatsappDocsReceived,
+      hint: "Upload files received from owners",
+    },
+  ];
 
   return (
     <section className="platform-section" style={{ display: "grid", gap: 16 }}>
@@ -563,514 +707,523 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
         </div>
       )}
 
-      {expiryReminders.length > 0 && (
-        <details className="panel">
-          <summary style={{ padding: 14, cursor: "pointer", fontWeight: 600 }}>
-            Document expiry reminders ({expiryReminders.length})
-          </summary>
-          <div className="panel-body">
-            <p>Contact owners to renew these documents.</p>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Owner</th>
-                    <th>Vehicle</th>
-                    <th>Document</th>
-                    <th>Expiry date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {expiryReminders.map((r) => (
-                    <tr key={r.key}>
-                      <td>{r.ownerName}</td>
-                      <td>{r.registration}</td>
-                      <td>{r.documentType}</td>
-                      <td>{r.expiryDate}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </details>
-      )}
-      <div className="document-summary">
-        <div>
-          <span>Total Vehicle Requests</span>
-          <strong>{kpis.totalVehicleRequests || 0}</strong>
-        </div>
-        <div>
-          <span>Documents Pending</span>
-          <strong>{kpis.documentsPending || 0}</strong>
-        </div>
-        <div>
-          <span>Assistance Requested</span>
-          <strong>{kpis.assistanceRequested || 0}</strong>
-        </div>
-        <div>
-          <span>WhatsApp Docs Received</span>
-          <strong>{kpis.whatsappDocsReceived || 0}</strong>
-        </div>
-        <div>
-          <span>Pending Verification</span>
-          <strong>{kpis.pendingVerification || 0}</strong>
-        </div>
-        <div>
-          <span>Correction Required</span>
-          <strong>{kpis.correctionRequired || 0}</strong>
-        </div>
-        <div>
-          <span>Approved Vehicles</span>
-          <strong>{kpis.approvedVehicles || 0}</strong>
-        </div>
-        <div>
-          <span>Rejected Vehicles</span>
-          <strong>{kpis.rejectedVehicles || 0}</strong>
-        </div>
-        <div>
-          <span>Expiring / Expired</span>
-          <strong>{kpis.expiringOrExpiredVehicles || 0}</strong>
-        </div>
-      </div>
-
-      {/* Controls & 11 Tabs */}
-      <div className="platform-card" style={{ display: "grid", gap: 12 }}>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 10,
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              gap: 8,
-              flexWrap: "wrap",
-              flex: "1 1 520px",
-            }}
+      {caseId ? (
+        <div className="document-case-navigation">
+          <button
+            type="button"
+            className="btn"
+            disabled={busy || scanning}
+            onClick={() => navigateCase(null)}
           >
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search Reg No, DOC-ID, Owner Name, Mobile, Operator..."
-              style={{ flex: "2 1 250px", minWidth: 0 }}
-            />
-            <select
-              style={{ flex: "1 1 160px" }}
-              value={submissionMode}
-              onChange={(e) => setSubmissionMode(e.target.value)}
-            >
-              <option value="">All Modes</option>
-              <option value="NOT_STARTED">Not Started</option>
-              <option value="OWNER_DIRECT">Owner Direct</option>
-              <option value="ADMIN_ASSISTED">Admin Assisted (WhatsApp)</option>
-            </select>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void loadQueue()}
-            >
-              Search / Refresh
-            </button>
-          </div>
-          {canConfig && (
-            <button
-              type="button"
-              className="btn"
-              style={{ alignSelf: "center" }}
-              onClick={() => {
-                const next = !showConfig;
-                setShowConfig(next);
-                if (next) void loadConfig();
-              }}
-            >
-              {showConfig
-                ? "Close Document Rules & Settings"
-                : "Document Rules & WhatsApp Settings"}
-            </button>
-          )}
+            Back to document queue
+          </button>
+          {caseLoading && <p role="status">Loading case...</p>}
         </div>
-
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {QUEUE_TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className={`btn ${tab === t.id ? "primary" : ""}`}
-              onClick={() => setTab(t.id)}
-            >
-              {t.label}
-              {t.id === "assigned_to_me" && kpis.assignedToMe
-                ? ` (${kpis.assignedToMe})`
-                : ""}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Configurable Checklist Matrix & Workflow Settings */}
-      {showConfig && (
-        <div className="platform-card" style={{ display: "grid", gap: 16 }}>
-          <h3 style={{ margin: 0 }}>
-            Document Workflow Governance & Official WhatsApp Settings
-          </h3>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              try {
-                await api(
-                  "/platform/vehicle-document-requests/workflow-settings",
-                  {
-                    method: "PATCH",
-                    body: JSON.stringify(wfForm),
-                  },
-                );
-                setNotice("Document workflow & WhatsApp settings saved.");
-                await loadConfig();
-              } catch (err: any) {
-                setError(err?.message || "Failed to save workflow settings");
-              }
-            }}
-            style={{
-              display: "flex",
-              gap: 12,
-              flexWrap: "wrap",
-              alignItems: "end",
-            }}
-          >
-            <label>
-              Official Admin WhatsApp Number
-              <input
-                value={wfForm.officialWhatsAppNumber}
-                onChange={(e) =>
-                  setWfForm({
-                    ...wfForm,
-                    officialWhatsAppNumber: e.target.value,
-                  })
-                }
-                placeholder="+91 98765 43210"
-              />
-            </label>
-            <label>
-              Desk Display Label
-              <input
-                value={wfForm.whatsappDisplayName}
-                onChange={(e) =>
-                  setWfForm({ ...wfForm, whatsappDisplayName: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              Expiring Alert Window (Days)
-              <input
-                type="number"
-                min={1}
-                max={90}
-                value={wfForm.expiringWarningDays}
-                onChange={(e) =>
-                  setWfForm({
-                    ...wfForm,
-                    expiringWarningDays: Number(e.target.value),
-                  })
-                }
-              />
-            </label>
-            <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              <input
-                type="checkbox"
-                checked={wfForm.enforceMakerChecker}
-                onChange={(e) =>
-                  setWfForm({
-                    ...wfForm,
-                    enforceMakerChecker: e.target.checked,
-                  })
-                }
-              />
-              Enforce Uploader != Verifier (Maker-Checker)
-            </label>
-            <button type="submit" className="btn primary">
-              Save Policy
-            </button>
-          </form>
-
-          <div>
-            <h4 style={{ margin: "8px 0" }}>
-              Configurable Vehicle Document Requirements
-            </h4>
-            <div style={{ overflowX: "auto" }}>
-              <table className="platform-table">
-                <thead>
-                  <tr>
-                    <th>Code</th>
-                    <th>Document Type</th>
-                    <th>Mandatory</th>
-                    <th>Categories</th>
-                    <th>States / Permits</th>
-                    <th>Expiry / Front-Back</th>
-                    <th>Toggle</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rules.map((r) => (
-                    <tr key={r.id}>
-                      <td>
-                        <code>{r.code}</code>
-                      </td>
-                      <td>{r.documentType}</td>
-                      <td>{r.mandatory ? "Mandatory" : "Optional"}</td>
-                      <td>{(r.applicableCategories || []).join(", ")}</td>
-                      <td>
-                        {(r.applicableStates || []).join(", ")} /{" "}
-                        {(r.applicablePermitTypes || []).join(", ")}
-                      </td>
-                      <td>
-                        {r.expiryRequired ? "Expiry Req" : "No Expiry"} ·{" "}
-                        {r.requiresFrontAndBack ? "Front+Back" : "Single"}
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn"
-                          onClick={async () => {
-                            await api(
-                              "/platform/vehicle-document-requests/requirements",
-                              {
-                                method: "POST",
-                                body: JSON.stringify({
-                                  code: r.code,
-                                  documentType: r.documentType,
-                                  mandatory: !r.mandatory,
-                                  applicableCategories: r.applicableCategories,
-                                  applicableStates: r.applicableStates,
-                                  applicablePermitTypes:
-                                    r.applicablePermitTypes,
-                                  expiryRequired: r.expiryRequired,
-                                  requiresFrontAndBack: r.requiresFrontAndBack,
-                                  allowMultipleAttachments:
-                                    r.allowMultipleAttachments,
-                                  verificationInstructions:
-                                    r.verificationInstructions,
-                                  displayOrder: r.displayOrder,
-                                  active: r.active,
-                                }),
-                              },
-                            );
-                            await loadConfig();
-                          }}
-                        >
-                          Switch to {r.mandatory ? "Optional" : "Mandatory"}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                try {
-                  await api(
-                    "/platform/vehicle-document-requests/requirements",
-                    {
-                      method: "POST",
-                      body: JSON.stringify({
-                        ...newRule,
-                        applicableCategories: newRule.applicableCategories
-                          .split(",")
-                          .map((s) => s.trim())
-                          .filter(Boolean),
-                        applicableStates: newRule.applicableStates
-                          .split(",")
-                          .map((s) => s.trim())
-                          .filter(Boolean),
-                        applicablePermitTypes: newRule.applicablePermitTypes
-                          .split(",")
-                          .map((s) => s.trim())
-                          .filter(Boolean),
-                      }),
-                    },
-                  );
-                  setNotice(`Saved requirement rule ${newRule.code}`);
-                  await loadConfig();
-                } catch (err: any) {
-                  setError(err?.message || "Failed to save rule");
-                }
-              }}
-              style={{
-                display: "flex",
-                gap: 8,
-                flexWrap: "wrap",
-                marginTop: 12,
-                alignItems: "end",
-              }}
-            >
-              <label>
-                Code
-                <input
-                  required
-                  value={newRule.code}
-                  onChange={(e) =>
-                    setNewRule({ ...newRule, code: e.target.value })
-                  }
-                  placeholder="speed_governor"
-                />
-              </label>
-              <label>
-                Document Type
-                <select
-                  value={newRule.documentType}
-                  onChange={(e) =>
-                    setNewRule({ ...newRule, documentType: e.target.value })
-                  }
-                >
-                  {DOC_TYPES.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Categories
-                <input
-                  value={newRule.applicableCategories}
-                  onChange={(e) =>
-                    setNewRule({
-                      ...newRule,
-                      applicableCategories: e.target.value,
-                    })
-                  }
-                />
-              </label>
-              <label>
-                Permits
-                <input
-                  value={newRule.applicablePermitTypes}
-                  onChange={(e) =>
-                    setNewRule({
-                      ...newRule,
-                      applicablePermitTypes: e.target.value,
-                    })
-                  }
-                />
-              </label>
-              <button type="submit" className="btn primary">
-                Add / Update Rule
+      ) : (
+        <>
+          <div className="document-work-queues">
+            {workQueues.map((queue) => (
+              <button
+                type="button"
+                key={queue.id}
+                aria-pressed={tab === queue.id}
+                className="document-work-queue"
+                onClick={() => setTab(queue.id)}
+              >
+                <span>
+                  <strong>{queue.label}</strong>
+                  <small>{queue.hint}</small>
+                </span>
+                <b>{queue.count || 0}</b>
               </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Queue Table */}
-      <div className="platform-card" style={{ overflowX: "auto" }}>
-        <table className="platform-table">
-          <thead>
-            <tr>
-              <th>Request ID</th>
-              <th>Vehicle</th>
-              <th>Owner</th>
-              <th>Operator</th>
-              <th>Mode</th>
-              <th>Approved / Required</th>
-              <th>Assigned To</th>
-              <th>Status</th>
-              <th>Updated</th>
-              <th>Inspect</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(data.items || []).map((item: any) => (
-              <tr key={item.id}>
-                <td>
-                  <strong>{item.requestCode}</strong>
-                </td>
-                <td>
-                  <strong>{item.vehicleRegistration}</strong>
-                  <div style={{ fontSize: 12, opacity: 0.75 }}>
-                    {item.vehicleCategory}
-                  </div>
-                </td>
-                <td>
-                  {item.ownerName}
-                  <div style={{ fontSize: 12, opacity: 0.75 }}>
-                    {item.ownerPhone || item.ownerReferenceCode}
-                  </div>
-                </td>
-                <td>{item.operatorName}</td>
-                <td>{item.submissionMode?.replace(/_/g, " ").toLowerCase()}</td>
-                <td>
-                  {item.counts?.approved || 0} / {item.counts?.required || 0}
-                  {item.counts?.pendingApproval > 0 &&
-                    ` (${item.counts.pendingApproval} pending review)`}
-                </td>
-                <td>{item.assignedAdminName || "Unassigned"}</td>
-                <td>
-                  <span className={badgeTone(item.overallStatus)}>
-                    {item.overallStatus}
-                  </span>
-                </td>
-                <td style={{ fontSize: 12 }}>{fmtTime(item.lastActivityAt)}</td>
-                <td>
-                  <button
-                    type="button"
-                    className="btn primary"
-                    onClick={() => void openCaseDetail(item.id)}
-                  >
-                    Review Case
-                  </button>
-                </td>
-              </tr>
             ))}
-            {!(data.items || []).length && !loading && (
-              <tr>
-                <td colSpan={10}>
-                  No vehicle document cases match this filter.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+          </div>
 
-      {/* Selected Case Verification & Assistance Workbench */}
-      {selectedCase && (
-        <div className="platform-card" style={{ display: "grid", gap: 16 }}>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: 10,
-            }}
-          >
-            <div>
-              <h3 style={{ margin: 0 }}>
-                {selectedCase.vehicleRegistration} · {selectedCase.requestCode}{" "}
-                ({selectedCase.overallStatus})
-              </h3>
-              <div style={{ fontSize: 13, opacity: 0.8, marginTop: 4 }}>
-                Owner: <strong>{selectedCase.owner?.name}</strong> (
-                {selectedCase.owner?.phone || selectedCase.owner?.email} · Ref{" "}
-                {selectedCase.ownerReferenceCode}) · Operator:{" "}
-                <strong>
-                  {selectedCase.operator?.company || "Unassigned"}
-                </strong>
+          {expiryReminders.length > 0 && (
+            <details className="panel">
+              <summary
+                style={{ padding: 14, cursor: "pointer", fontWeight: 600 }}
+              >
+                Document expiry reminders ({expiryReminders.length})
+              </summary>
+              <div className="panel-body">
+                <p>Contact owners to renew these documents.</p>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Owner</th>
+                        <th>Vehicle</th>
+                        <th>Document</th>
+                        <th>Expiry date</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {expiryReminders.map((r) => (
+                        <tr key={r.key}>
+                          <td>{r.ownerName}</td>
+                          <td>{r.registration}</td>
+                          <td>{r.documentType}</td>
+                          <td>{r.expiryDate}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
+            </details>
+          )}
+          {/* Controls & 11 Tabs */}
+          <div className="platform-card" style={{ display: "grid", gap: 12 }}>
             <div
               style={{
                 display: "flex",
-                gap: 8,
+                justifyContent: "space-between",
                 flexWrap: "wrap",
-                alignItems: "center",
+                gap: 10,
               }}
             >
+              <div
+                style={{
+                  display: "flex",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  flex: "1 1 520px",
+                }}
+              >
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search Reg No, DOC-ID, Owner Name, Mobile, Operator..."
+                  style={{ flex: "2 1 250px", minWidth: 0 }}
+                />
+                <select
+                  style={{ flex: "1 1 160px" }}
+                  value={submissionMode}
+                  onChange={(e) => setSubmissionMode(e.target.value)}
+                >
+                  <option value="">All Modes</option>
+                  <option value="NOT_STARTED">Not Started</option>
+                  <option value="OWNER_DIRECT">Owner Direct</option>
+                  <option value="ADMIN_ASSISTED">
+                    Admin Assisted (WhatsApp)
+                  </option>
+                </select>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void loadQueue()}
+                >
+                  Search / Refresh
+                </button>
+              </div>
+              {canConfig && (
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ alignSelf: "center" }}
+                  onClick={() => {
+                    const next = !showConfig;
+                    setShowConfig(next);
+                    if (next) void loadConfig();
+                  }}
+                >
+                  {showConfig
+                    ? "Close Document Rules & Settings"
+                    : "Document Rules & WhatsApp Settings"}
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {QUEUE_TABS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`btn ${tab === t.id ? "primary" : ""}`}
+                  onClick={() => setTab(t.id)}
+                >
+                  {t.label}
+                  {t.id === "assigned_to_me" && kpis.assignedToMe
+                    ? ` (${kpis.assignedToMe})`
+                    : ""}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Configurable Checklist Matrix & Workflow Settings */}
+          {showConfig && (
+            <div className="platform-card" style={{ display: "grid", gap: 16 }}>
+              <h3 style={{ margin: 0 }}>
+                Document Workflow Governance & Official WhatsApp Settings
+              </h3>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    await api(
+                      "/platform/vehicle-document-requests/workflow-settings",
+                      {
+                        method: "PATCH",
+                        body: JSON.stringify(wfForm),
+                      },
+                    );
+                    setNotice("Document workflow & WhatsApp settings saved.");
+                    await loadConfig();
+                  } catch (err: any) {
+                    setError(
+                      err?.message || "Failed to save workflow settings",
+                    );
+                  }
+                }}
+                style={{
+                  display: "flex",
+                  gap: 12,
+                  flexWrap: "wrap",
+                  alignItems: "end",
+                }}
+              >
+                <label>
+                  Official Admin WhatsApp Number
+                  <input
+                    value={wfForm.officialWhatsAppNumber}
+                    onChange={(e) =>
+                      setWfForm({
+                        ...wfForm,
+                        officialWhatsAppNumber: e.target.value,
+                      })
+                    }
+                    placeholder="+91 98765 43210"
+                  />
+                </label>
+                <label>
+                  Desk Display Label
+                  <input
+                    value={wfForm.whatsappDisplayName}
+                    onChange={(e) =>
+                      setWfForm({
+                        ...wfForm,
+                        whatsappDisplayName: e.target.value,
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  Expiring Alert Window (Days)
+                  <input
+                    type="number"
+                    min={1}
+                    max={90}
+                    value={wfForm.expiringWarningDays}
+                    onChange={(e) =>
+                      setWfForm({
+                        ...wfForm,
+                        expiringWarningDays: Number(e.target.value),
+                      })
+                    }
+                  />
+                </label>
+                <label
+                  style={{ display: "flex", gap: 6, alignItems: "center" }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={wfForm.enforceMakerChecker}
+                    onChange={(e) =>
+                      setWfForm({
+                        ...wfForm,
+                        enforceMakerChecker: e.target.checked,
+                      })
+                    }
+                  />
+                  Enforce Uploader != Verifier (Maker-Checker)
+                </label>
+                <button type="submit" className="btn primary">
+                  Save Policy
+                </button>
+              </form>
+
+              <div>
+                <h4 style={{ margin: "8px 0" }}>
+                  Configurable Vehicle Document Requirements
+                </h4>
+                <div style={{ overflowX: "auto" }}>
+                  <table className="platform-table">
+                    <thead>
+                      <tr>
+                        <th>Code</th>
+                        <th>Document Type</th>
+                        <th>Mandatory</th>
+                        <th>Categories</th>
+                        <th>States / Permits</th>
+                        <th>Expiry / Front-Back</th>
+                        <th>Toggle</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rules.map((r) => (
+                        <tr key={r.id}>
+                          <td>
+                            <code>{r.code}</code>
+                          </td>
+                          <td>{r.documentType}</td>
+                          <td>{r.mandatory ? "Mandatory" : "Optional"}</td>
+                          <td>{(r.applicableCategories || []).join(", ")}</td>
+                          <td>
+                            {(r.applicableStates || []).join(", ")} /{" "}
+                            {(r.applicablePermitTypes || []).join(", ")}
+                          </td>
+                          <td>
+                            {r.expiryRequired ? "Expiry Req" : "No Expiry"} ·{" "}
+                            {r.requiresFrontAndBack ? "Front+Back" : "Single"}
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="btn"
+                              onClick={async () => {
+                                await api(
+                                  "/platform/vehicle-document-requests/requirements",
+                                  {
+                                    method: "POST",
+                                    body: JSON.stringify({
+                                      code: r.code,
+                                      documentType: r.documentType,
+                                      mandatory: !r.mandatory,
+                                      applicableCategories:
+                                        r.applicableCategories,
+                                      applicableStates: r.applicableStates,
+                                      applicablePermitTypes:
+                                        r.applicablePermitTypes,
+                                      expiryRequired: r.expiryRequired,
+                                      requiresFrontAndBack:
+                                        r.requiresFrontAndBack,
+                                      allowMultipleAttachments:
+                                        r.allowMultipleAttachments,
+                                      verificationInstructions:
+                                        r.verificationInstructions,
+                                      displayOrder: r.displayOrder,
+                                      active: r.active,
+                                    }),
+                                  },
+                                );
+                                await loadConfig();
+                              }}
+                            >
+                              Switch to {r.mandatory ? "Optional" : "Mandatory"}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      await api(
+                        "/platform/vehicle-document-requests/requirements",
+                        {
+                          method: "POST",
+                          body: JSON.stringify({
+                            ...newRule,
+                            applicableCategories: newRule.applicableCategories
+                              .split(",")
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                            applicableStates: newRule.applicableStates
+                              .split(",")
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                            applicablePermitTypes: newRule.applicablePermitTypes
+                              .split(",")
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                          }),
+                        },
+                      );
+                      setNotice(`Saved requirement rule ${newRule.code}`);
+                      await loadConfig();
+                    } catch (err: any) {
+                      setError(err?.message || "Failed to save rule");
+                    }
+                  }}
+                  style={{
+                    display: "flex",
+                    gap: 8,
+                    flexWrap: "wrap",
+                    marginTop: 12,
+                    alignItems: "end",
+                  }}
+                >
+                  <label>
+                    Code
+                    <input
+                      required
+                      value={newRule.code}
+                      onChange={(e) =>
+                        setNewRule({ ...newRule, code: e.target.value })
+                      }
+                      placeholder="speed_governor"
+                    />
+                  </label>
+                  <label>
+                    Document Type
+                    <select
+                      value={newRule.documentType}
+                      onChange={(e) =>
+                        setNewRule({ ...newRule, documentType: e.target.value })
+                      }
+                    >
+                      {DOC_TYPES.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Categories
+                    <input
+                      value={newRule.applicableCategories}
+                      onChange={(e) =>
+                        setNewRule({
+                          ...newRule,
+                          applicableCategories: e.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Permits
+                    <input
+                      value={newRule.applicablePermitTypes}
+                      onChange={(e) =>
+                        setNewRule({
+                          ...newRule,
+                          applicablePermitTypes: e.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  <button type="submit" className="btn primary">
+                    Add / Update Rule
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* Queue Table */}
+          <div className="platform-card document-case-list" aria-busy={loading}>
+            <table className="platform-table">
+              <thead>
+                <tr>
+                  <th>Vehicle / Request</th>
+                  <th>Owner</th>
+                  <th>Operator</th>
+                  <th>Progress</th>
+                  <th>Assigned To</th>
+                  <th>Status</th>
+                  <th>Updated</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(data.items || []).map((item: any) => (
+                  <tr
+                    key={item.id}
+                    data-selected={selectedCase?.id === item.id}
+                  >
+                    <td>
+                      <strong>{item.vehicleRegistration}</strong>
+                      <div style={{ fontSize: 12, opacity: 0.75 }}>
+                        {item.requestCode} ? {item.vehicleCategory}
+                      </div>
+                    </td>
+                    <td>
+                      {item.ownerName}
+                      <div style={{ fontSize: 12, opacity: 0.75 }}>
+                        {item.ownerPhone || item.ownerReferenceCode}
+                      </div>
+                    </td>
+                    <td>{item.operatorName}</td>
+                    <td>
+                      {item.counts?.approved || 0} of{" "}
+                      {item.counts?.required || 0} approved
+                      {item.counts?.pendingApproval > 0 &&
+                        ` (${item.counts.pendingApproval} pending review)`}
+                    </td>
+                    <td>{item.assignedAdminName || "Unassigned"}</td>
+                    <td>
+                      <span
+                        className="document-case-status"
+                        data-status={item.overallStatus}
+                      >
+                        {item.overallStatus}
+                      </span>
+                    </td>
+                    <td style={{ fontSize: 12 }}>
+                      {fmtTime(item.lastActivityAt)}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn primary"
+                        onClick={() => navigateCase(item.id)}
+                      >
+                        Review Case
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {!(data.items || []).length && !loading && (
+                  <tr>
+                    <td colSpan={8}>
+                      No vehicle document cases match this filter.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {caseId && selectedCase && (
+        <div
+          className="platform-card document-case-panel"
+          style={{ display: "grid", gap: 16 }}
+        >
+          <div className="document-case-header">
+            <div>
+              <div className="document-case-title">
+                <h2>{selectedCase.vehicleRegistration}</h2>
+                <span
+                  className="document-case-status"
+                  data-status={selectedCase.overallStatus}
+                >
+                  {selectedCase.overallStatus}
+                </span>
+              </div>
+              <div className="document-case-meta">
+                <span>{selectedCase.requestCode}</span>
+                {selectedCase.owner?.name && (
+                  <strong>{selectedCase.owner.name}</strong>
+                )}
+                {selectedCase.owner?.phone && (
+                  <span>{selectedCase.owner.phone}</span>
+                )}
+                {selectedCase.operator?.company && (
+                  <span>{selectedCase.operator.company}</span>
+                )}
+              </div>
+            </div>
+            <div className="document-case-assignment">
               <select
+                aria-label="Assigned reviewer"
                 value={selectedCase.assignedAdminUserId || ""}
                 onChange={(e) => void handleAssignCase(e.target.value || null)}
                 disabled={busy || scanning}
@@ -1095,655 +1248,777 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
             </div>
           </div>
 
-          {/* Admin WhatsApp Assistance Controls */}
           {canAssist && (
-            <div
-              style={{
-                border: "1px solid #86efac",
-                background: "#f0fdf4",
-                borderRadius: 10,
-                padding: 14,
-                display: "grid",
-                gap: 10,
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  gap: 8,
-                }}
-              >
-                <strong>
-                  Admin WhatsApp Assistance Desk (
-                  {selectedCase.latestAssistance?.status || "No Active Request"}
-                  )
-                </strong>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    setReviewFiles([]);
-                    setReviewScan(null);
-                    setReviewed(false);
-                    setVerifyTarget(null);
-                    setUploadTargetDoc({});
-                    setUploadForm({
-                      documentNumber: "",
-                      issuingAuthority: "",
-                      issueDate: "",
-                      expiryDate: "",
-                      attachmentId: null,
-                      backAttachmentId: null,
-                      notes: "",
-                      saveAsDraft: false,
-                      documentType: DOC_TYPES[0],
-                      uploadSource: "ADMIN_ASSISTED_WHATSAPP",
-                    });
+            <section className="document-whatsapp">
+              <div className="document-whatsapp-header">
+                <div>
+                  <h4>WhatsApp documents</h4>
+                  <strong>{whatsappStatus}</strong>
+                  {assistance?.notes && <p>{assistance.notes}</p>}
+                  {assistance?.receivedAt && (
+                    <small>Received {fmtTime(assistance.receivedAt)}</small>
+                  )}
+                </div>
+                <div className="document-whatsapp-actions">
+                  {hasChatNumber && (
+                    <a
+                      className="btn"
+                      href={`https://wa.me/${whatsappRecipient}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Open WhatsApp
+                    </a>
+                  )}
+                  {(!assistance ||
+                    (!assistance.receivedAt &&
+                      ["Requested", "In Progress"].includes(
+                        assistance.status,
+                      ))) && (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={busy || scanning}
+                      onClick={() => void handleUpdateAssistance(true)}
+                    >
+                      Mark files received
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      setReviewFiles([]);
+                      setReviewScan(null);
+                      setReviewed(false);
+                      setVerifyTarget(null);
+                      setUploadTargetDoc({});
+                      setUploadForm({
+                        documentNumber: "",
+                        issuingAuthority: "",
+                        issueDate: "",
+                        expiryDate: "",
+                        attachmentId: null,
+                        backAttachmentId: null,
+                        notes: "",
+                        saveAsDraft: false,
+                        documentType: DOC_TYPES[0],
+                        uploadSource: "ADMIN_ASSISTED_WHATSAPP",
+                      });
+                    }}
+                  >
+                    Upload WhatsApp files
+                  </button>
+                </div>
+              </div>
+              <details>
+                <summary>Update status</summary>
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void handleUpdateAssistance();
+                  }}
+                  style={{
+                    display: "flex",
+                    gap: 8,
+                    flexWrap: "wrap",
+                    alignItems: "end",
                   }}
                 >
-                  + Upload Document on Behalf of Owner
-                </button>
-              </div>
-              <form
-                onSubmit={(e) => void handleUpdateAssistance(e)}
-                style={{
-                  display: "flex",
-                  gap: 8,
-                  flexWrap: "wrap",
-                  alignItems: "end",
+                  <label>
+                    Assistance Status
+                    <select
+                      value={assistForm.status}
+                      onChange={(e) =>
+                        setAssistForm({ ...assistForm, status: e.target.value })
+                      }
+                    >
+                      <option value="In Progress">In Progress</option>
+                      <option value="Documents Received">
+                        Documents Received on WhatsApp
+                      </option>
+                      <option value="Uploaded by Admin">
+                        Uploaded by Admin
+                      </option>
+                      <option value="Sent for Verification">
+                        Sent for Verification
+                      </option>
+                      <option value="Completed">Completed</option>
+                    </select>
+                  </label>
+                  <label>
+                    Sender WhatsApp No
+                    <input
+                      value={assistForm.senderPhone}
+                      onChange={(e) =>
+                        setAssistForm({
+                          ...assistForm,
+                          senderPhone: e.target.value,
+                        })
+                      }
+                      placeholder={selectedCase.owner?.phone || "+91..."}
+                    />
+                  </label>
+                  <label>
+                    WhatsApp Ref / Receipt Note
+                    <input
+                      value={assistForm.notes}
+                      onChange={(e) =>
+                        setAssistForm({ ...assistForm, notes: e.target.value })
+                      }
+                      placeholder="Received RC & Insurance via WhatsApp"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    className="btn primary"
+                    disabled={busy || scanning}
+                  >
+                    Update Assistance Status
+                  </button>
+                </form>
+              </details>
+            </section>
+          )}
+
+          {canVerify && readyToReview.length > 0 && !verifyTarget && (
+            <div className="document-review-start">
+              <span>
+                <strong>{readyToReview.length} ready to review</strong>
+                <small>
+                  Check each file, then choose Approve, Request correction or
+                  Reject.
+                </small>
+              </span>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={busy || scanning}
+                onClick={() => {
+                  setUploadTargetDoc(null);
+                  setVerifyReason("");
+                  setError(null);
+                  setVerifyTarget({ doc: readyToReview[0], decision: "" });
                 }}
               >
-                <label>
-                  Assistance Status
-                  <select
-                    value={assistForm.status}
-                    onChange={(e) =>
-                      setAssistForm({ ...assistForm, status: e.target.value })
-                    }
-                  >
-                    <option value="In Progress">In Progress</option>
-                    <option value="Documents Received">
-                      Documents Received on WhatsApp
-                    </option>
-                    <option value="Uploaded by Admin">Uploaded by Admin</option>
-                    <option value="Sent for Verification">
-                      Sent for Verification
-                    </option>
-                    <option value="Completed">Completed</option>
-                  </select>
-                </label>
-                <label>
-                  Sender WhatsApp No
-                  <input
-                    value={assistForm.senderPhone}
-                    onChange={(e) =>
-                      setAssistForm({
-                        ...assistForm,
-                        senderPhone: e.target.value,
-                      })
-                    }
-                    placeholder={selectedCase.owner?.phone || "+91..."}
-                  />
-                </label>
-                <label>
-                  WhatsApp Ref / Receipt Note
-                  <input
-                    value={assistForm.notes}
-                    onChange={(e) =>
-                      setAssistForm({ ...assistForm, notes: e.target.value })
-                    }
-                    placeholder="Received RC & Insurance via WhatsApp"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  className="btn primary"
-                  disabled={busy || scanning}
-                >
-                  Update Assistance Status
-                </button>
-              </form>
+                Start review
+              </button>
             </div>
           )}
 
           {/* Admin Upload-on-Behalf Form */}
           {canAssist && uploadTargetDoc && (
-            <form
+            <dialog
               ref={editor}
-              key={uploadForm.documentType}
-              className="document-editor"
-              onSubmit={(e) => void handleUploadOnBehalfSubmit(e)}
-              style={{
-                scrollMarginTop: 90,
-                border: "1px solid #d8e1ed",
-                background: "#f8fafc",
-                borderRadius: 10,
-                padding: 14,
-                display: "grid",
-                gap: 10,
+              className="admin-document-dialog"
+              aria-label="Upload vehicle document"
+              onCancel={(event) => {
+                event.preventDefault();
+                if (!busy && !scanning) setUploadTargetDoc(null);
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <strong>
-                  Upload for {selectedCase.vehicleRegistration} ·{" "}
-                  {uploadForm.documentType}
-                </strong>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={busy || scanning}
-                  onClick={() => setUploadTargetDoc(null)}
-                >
-                  Cancel
-                </button>
-              </div>
-              <div
+              <form
+                key={uploadForm.documentType}
+                className="document-editor"
+                onSubmit={(e) => void handleUploadOnBehalfSubmit(e)}
                 style={{
+                  scrollMarginTop: 90,
+                  border: "1px solid #d8e1ed",
+                  background: "#f8fafc",
+                  borderRadius: 10,
+                  padding: 14,
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
                   gap: 10,
                 }}
               >
-                <label>
-                  Document Type
-                  <select
-                    value={uploadForm.documentType}
-                    disabled={
-                      Boolean(uploadTargetDoc?.documentType) || busy || scanning
-                    }
-                    onChange={(e) => {
-                      setReviewFiles([]);
-                      setReviewScan(null);
-                      setReviewed(false);
-                      setUploadTargetDoc({});
-                      setUploadForm({
-                        ...uploadForm,
-                        documentType: e.target.value,
-                        issueDate: "",
-                        issuingAuthority: "",
-                        notes: "",
-                        documentNumber: "",
-                        expiryDate: "",
-                        attachmentId: null,
-                        backAttachmentId: null,
-                      });
-                    }}
-                  >
-                    {DOC_TYPES.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Upload Source
-                  <select
-                    value={uploadForm.uploadSource}
-                    onChange={(e) =>
-                      setUploadForm({
-                        ...uploadForm,
-                        uploadSource: e.target.value,
-                      })
-                    }
-                  >
-                    <option value="ADMIN_ASSISTED_WHATSAPP">
-                      WhatsApp Assisted
-                    </option>
-                    <option value="ADMIN_ASSISTED_EMAIL">Email Assisted</option>
-                    <option value="ADMIN_ASSISTED_OFFLINE">
-                      Offline / Desk Assisted
-                    </option>
-                  </select>
-                </label>
-              </div>
-              <div className="document-fields">
-                <strong style={{ gridColumn: "1 / -1" }}>
-                  1. Attach files · PDF, JPG or PNG, up to 8 MB each
-                </strong>
-                <label>
-                  Front / Primary File (PDF/JPG/PNG)
-                  <input
-                    type="file"
-                    disabled={busy || scanning}
-                    accept=".pdf,.jpg,.jpeg,.png"
-                    onChange={(e) => void handleAdminFileUpload(e, "front")}
-                  />
-                </label>
-                <label>
-                  {uploadTargetDoc.requiresFrontAndBack
-                    ? "Back file (required)"
-                    : "Back file (if applicable)"}
-                  <input
-                    type="file"
-                    disabled={busy || scanning}
-                    accept=".pdf,.jpg,.jpeg,.png"
-                    onChange={(e) => void handleAdminFileUpload(e, "back")}
-                  />
-                </label>
-
-                <strong style={{ gridColumn: "1 / -1" }}>
-                  2. Check document details against the original
-                </strong>
-                <label>
-                  Document Number
-                  <input
-                    value={uploadForm.documentNumber}
-                    onChange={(e) => {
-                      setReviewed(false);
-                      setUploadForm({
-                        ...uploadForm,
-                        documentNumber: e.target.value,
-                      });
-                    }}
-                  />
-                </label>
-                <label>
-                  Issuing Authority
-                  <input
-                    value={uploadForm.issuingAuthority}
-                    onChange={(e) =>
-                      setUploadForm({
-                        ...uploadForm,
-                        issuingAuthority: e.target.value,
-                      })
-                    }
-                  />
-                </label>
-                <label>
-                  Issue Date
-                  <input
-                    type="date"
-                    value={uploadForm.issueDate}
-                    onChange={(e) =>
-                      setUploadForm({
-                        ...uploadForm,
-                        issueDate: e.target.value,
-                      })
-                    }
-                  />
-                </label>
-                <label>
-                  Expiry Date
-                  <input
-                    type="date"
-                    aria-describedby="expiry-confirm-note"
-                    value={uploadForm.expiryDate}
-                    onChange={(e) =>
-                      setUploadForm({
-                        ...uploadForm,
-                        expiryDate: e.target.value,
-                      })
-                    }
-                  />
-                  <small id="expiry-confirm-note">
-                    For PDFs, only the first page is scanned.
-                  </small>
-                </label>
-              </div>
-              <label>
-                Notes
-                <input
-                  value={uploadForm.notes}
-                  onChange={(e) =>
-                    setUploadForm({ ...uploadForm, notes: e.target.value })
-                  }
-                />
-              </label>
-              <p style={{ margin: 0 }}>
-                Confirm &amp; Next sends this document for verification and
-                opens the next missing document.
-              </p>
-              <strong>3. Review and send for verification</strong>
-              <DocumentScanReview
-                files={reviewFiles}
-                scan={reviewScan}
-                number={uploadForm.documentNumber}
-                expiry={uploadForm.expiryDate}
-                confirmed={reviewed}
-                onConfirm={setReviewed}
-              />
-              <div>
-                <button
-                  type="submit"
-                  className="btn primary"
-                  disabled={busy || scanning}
+                <div
+                  style={{ display: "flex", justifyContent: "space-between" }}
                 >
-                  Confirm & Next
-                </button>
-              </div>
-            </form>
+                  <strong>
+                    Upload for {selectedCase.vehicleRegistration} ·{" "}
+                    {uploadForm.documentType}
+                  </strong>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy || scanning}
+                    onClick={() => setUploadTargetDoc(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+                    gap: 10,
+                  }}
+                >
+                  <label>
+                    Document Type
+                    <select
+                      value={uploadForm.documentType}
+                      disabled={
+                        Boolean(uploadTargetDoc?.documentType) ||
+                        busy ||
+                        scanning
+                      }
+                      onChange={(e) => {
+                        setReviewFiles([]);
+                        setReviewScan(null);
+                        setReviewed(false);
+                        setUploadTargetDoc({});
+                        setUploadForm({
+                          ...uploadForm,
+                          documentType: e.target.value,
+                          issueDate: "",
+                          issuingAuthority: "",
+                          notes: "",
+                          documentNumber: "",
+                          expiryDate: "",
+                          attachmentId: null,
+                          backAttachmentId: null,
+                        });
+                      }}
+                    >
+                      {DOC_TYPES.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Upload Source
+                    <select
+                      value={uploadForm.uploadSource}
+                      onChange={(e) =>
+                        setUploadForm({
+                          ...uploadForm,
+                          uploadSource: e.target.value,
+                        })
+                      }
+                    >
+                      <option value="ADMIN_ASSISTED_WHATSAPP">
+                        WhatsApp Assisted
+                      </option>
+                      <option value="ADMIN_ASSISTED_EMAIL">
+                        Email Assisted
+                      </option>
+                      <option value="ADMIN_ASSISTED_OFFLINE">
+                        Offline / Desk Assisted
+                      </option>
+                    </select>
+                  </label>
+                </div>
+                <div className="document-fields">
+                  <strong style={{ gridColumn: "1 / -1" }}>
+                    1. Attach files · PDF, JPG or PNG, up to 8 MB each
+                  </strong>
+                  <label>
+                    Front / Primary File (PDF/JPG/PNG)
+                    <input
+                      type="file"
+                      disabled={busy || scanning}
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      onChange={(e) => void handleAdminFileUpload(e, "front")}
+                    />
+                  </label>
+                  <label>
+                    {uploadTargetDoc.requiresFrontAndBack
+                      ? "Back file (required)"
+                      : "Back file (if applicable)"}
+                    <input
+                      type="file"
+                      disabled={busy || scanning}
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      onChange={(e) => void handleAdminFileUpload(e, "back")}
+                    />
+                  </label>
+
+                  <strong style={{ gridColumn: "1 / -1" }}>
+                    2. Check document details against the original
+                  </strong>
+                  <label>
+                    Document Number
+                    <input
+                      value={uploadForm.documentNumber}
+                      onChange={(e) => {
+                        setReviewed(false);
+                        setUploadForm({
+                          ...uploadForm,
+                          documentNumber: e.target.value,
+                        });
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Issuing Authority
+                    <input
+                      value={uploadForm.issuingAuthority}
+                      onChange={(e) =>
+                        setUploadForm({
+                          ...uploadForm,
+                          issuingAuthority: e.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Issue Date
+                    <input
+                      type="date"
+                      value={uploadForm.issueDate}
+                      onChange={(e) =>
+                        setUploadForm({
+                          ...uploadForm,
+                          issueDate: e.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Expiry Date
+                    <input
+                      type="date"
+                      aria-describedby="expiry-confirm-note"
+                      value={uploadForm.expiryDate}
+                      onChange={(e) =>
+                        setUploadForm({
+                          ...uploadForm,
+                          expiryDate: e.target.value,
+                        })
+                      }
+                    />
+                    <small id="expiry-confirm-note">
+                      For PDFs, only the first page is scanned.
+                    </small>
+                  </label>
+                </div>
+                <label>
+                  Notes
+                  <input
+                    value={uploadForm.notes}
+                    onChange={(e) =>
+                      setUploadForm({ ...uploadForm, notes: e.target.value })
+                    }
+                  />
+                </label>
+                <p style={{ margin: 0 }}>
+                  Confirm &amp; Next sends this document for verification and
+                  opens the next missing document.
+                </p>
+                <strong>3. Review and send for verification</strong>
+                <DocumentScanReview
+                  files={reviewFiles}
+                  scan={reviewScan}
+                  number={uploadForm.documentNumber}
+                  expiry={uploadForm.expiryDate}
+                  confirmed={reviewed}
+                  onConfirm={setReviewed}
+                />
+                <div>
+                  <button
+                    type="submit"
+                    className="btn primary"
+                    disabled={busy || scanning}
+                  >
+                    Confirm & Next
+                  </button>
+                </div>
+                {error && <div role="alert">{error}</div>}
+              </form>
+            </dialog>
           )}
 
           {/* Verify Decision Prompt */}
           {canVerify && verifyTarget && (
-            <form
+            <dialog
               ref={reviewPanel}
-              onSubmit={handleVerifyDecision}
-              style={{
-                scrollMarginTop: 90,
-                padding: 18,
-                background: "#f7f9fc",
-                border: "1px solid #dae3ee",
-                borderRadius: 12,
-                display: "grid",
-                gap: 14,
+              className="admin-document-dialog"
+              aria-label="Review vehicle document"
+              onCancel={(event) => {
+                event.preventDefault();
+                if (!busy && !scanning) setVerifyTarget(null);
               }}
             >
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  gap: 8,
-                  alignItems: "center",
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void handleVerifyDecision();
                 }}
-              >
-                <h3 style={{ margin: 0 }}>
-                  {selectedCase.vehicleRegistration} / {reviewDoc.documentType}
-                </h3>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={busy}
-                  onClick={() => setVerifyTarget(null)}
-                >
-                  Close review
-                </button>
-              </div>
-              {notice && <div role="status">{notice}</div>}
-              <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
-                <span>
-                  Document number{" "}
-                  <strong>{reviewDoc.documentNumber || "Missing"}</strong>
-                </span>
-                <span>
-                  Expiry{" "}
-                  <strong>
-                    {reviewDoc.expiryDate?.slice(0, 10) || "Not provided"}
-                  </strong>
-                </span>
-                <span>
-                  Uploaded by{" "}
-                  <strong>{reviewDoc.uploadedByName || "Unknown"}</strong>
-                </span>
-              </div>
-              <div
                 style={{
+                  scrollMarginTop: 90,
+                  padding: 18,
+                  background: "#f7f9fc",
+                  border: "1px solid #dae3ee",
+                  borderRadius: 12,
                   display: "grid",
-                  gridTemplateColumns:
-                    "repeat(auto-fit,minmax(min(320px,100%),1fr))",
-                  gap: 12,
+                  gap: 14,
                 }}
               >
-                {reviewDoc.attachmentId ? (
-                  <ReviewFile
-                    key={"front" + reviewDoc.attachmentId}
-                    id={reviewDoc.attachmentId}
-                    side="Front"
-                  />
-                ) : (
-                  <p>No front file attached.</p>
-                )}
-                {reviewDoc.backAttachmentId ? (
-                  <ReviewFile
-                    key={"back" + reviewDoc.backAttachmentId}
-                    id={reviewDoc.backAttachmentId}
-                    side="Back"
-                  />
-                ) : (
-                  reviewDoc.requiresFrontAndBack && <p>Back file missing.</p>
-                )}
-              </div>
-              <strong>
-                Check the files, document number and expiry date. Choose a
-                decision.
-              </strong>
-              {needsOtherReviewer(reviewDoc) && (
-                <div>Another officer must approve your upload.</div>
-              )}
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {(
-                  [
-                    "Approved",
-                    "Correction Required",
-                    "Rejected",
-                    "Not Applicable",
-                  ] as const
-                ).map((decision) => {
-                  if (
-                    decision === "Not Applicable" &&
-                    reviewDoc.requiredForVehicle === false
-                  )
-                    return null;
-                  const color =
-                    decision === "Approved"
-                      ? "#087347"
-                      : decision === "Rejected"
-                        ? "#b71928"
-                        : decision === "Correction Required"
-                          ? "#914600"
-                          : "#44546a";
-                  const active = verifyTarget.decision === decision;
-                  return (
-                    <button
-                      type="button"
-                      key={decision}
-                      className="btn"
-                      aria-pressed={active}
-                      disabled={
-                        busy ||
-                        (decision === "Approved" &&
-                          needsOtherReviewer(reviewDoc))
-                      }
-                      style={{
-                        borderColor: color,
-                        color: active ? "white" : color,
-                        background: active ? color : "white",
-                      }}
-                      onClick={() => {
-                        setVerifyTarget({ doc: reviewDoc, decision });
-                        setVerifyReason("");
-                      }}
-                    >
-                      {
-                        {
-                          Approved: "Approve",
-                          "Correction Required": "Request correction",
-                          Rejected: "Reject",
-                          "Not Applicable": "Mark N/A",
-                        }[decision]
-                      }
-                    </button>
-                  );
-                })}
-              </div>
-              {verifyTarget.decision && (
-                <>
-                  <label>
-                    {reasonRequired
-                      ? "Reason (required)"
-                      : "Remarks (optional)"}
-                    <textarea
-                      rows={2}
-                      style={{ display: "block", width: "100%" }}
-                      required={reasonRequired}
-                      value={verifyReason}
-                      onChange={(e) => setVerifyReason(e.target.value)}
-                      placeholder={
-                        reasonRequired
-                          ? "Explain what the owner needs to fix."
-                          : "Add a review note"
-                      }
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    alignItems: "center",
+                  }}
+                >
+                  <h3 style={{ margin: 0 }}>
+                    {selectedCase.vehicleRegistration} /{" "}
+                    {reviewDoc.documentType}
+                  </h3>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy}
+                    onClick={() => setVerifyTarget(null)}
+                  >
+                    Close review
+                  </button>
+                </div>
+                {notice && <div role="status">{notice}</div>}
+                <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
+                  <span>
+                    Document number{" "}
+                    <strong>{reviewDoc.documentNumber || "Missing"}</strong>
+                  </span>
+                  <span>
+                    Expiry{" "}
+                    <strong>
+                      {reviewDoc.expiryDate?.slice(0, 10) || "Not provided"}
+                    </strong>
+                  </span>
+                  <span>
+                    Uploaded by{" "}
+                    <strong>{reviewDoc.uploadedByName || "Unknown"}</strong>
+                  </span>
+                </div>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns:
+                      "repeat(auto-fit,minmax(min(320px,100%),1fr))",
+                    gap: 12,
+                  }}
+                >
+                  {reviewDoc.attachmentId ? (
+                    <ReviewFile
+                      key={"front" + reviewDoc.attachmentId}
+                      id={reviewDoc.attachmentId}
+                      side="Front"
                     />
-                  </label>
-                  <div>
-                    <button
-                      className="btn primary"
-                      disabled={
-                        busy ||
-                        scanning ||
-                        (reasonRequired && !verifyReason.trim())
-                      }
-                      type="submit"
-                    >
-                      Confirm {verifyTarget.decision}
-                    </button>
-                  </div>
-                </>
-              )}
-              {error && <div role="alert">{error}</div>}
-            </form>
+                  ) : (
+                    <p>No front file attached.</p>
+                  )}
+                  {reviewDoc.backAttachmentId ? (
+                    <ReviewFile
+                      key={"back" + reviewDoc.backAttachmentId}
+                      id={reviewDoc.backAttachmentId}
+                      side="Back"
+                    />
+                  ) : (
+                    reviewDoc.requiresFrontAndBack && <p>Back file missing.</p>
+                  )}
+                </div>
+                <strong>
+                  Check the files, document number and expiry date. Choose a
+                  decision.
+                </strong>
+                {needsOtherReviewer(reviewDoc) && (
+                  <div>Another officer must approve your upload.</div>
+                )}
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {(
+                    [
+                      "Approved",
+                      "Correction Required",
+                      "Rejected",
+                      "Not Applicable",
+                    ] as const
+                  ).map((decision) => {
+                    if (
+                      decision === "Not Applicable" &&
+                      reviewDoc.requiredForVehicle === false
+                    )
+                      return null;
+                    const color =
+                      decision === "Approved"
+                        ? "#087347"
+                        : decision === "Rejected"
+                          ? "#b71928"
+                          : decision === "Correction Required"
+                            ? "#914600"
+                            : "#44546a";
+                    const active = verifyTarget.decision === decision;
+                    return (
+                      <button
+                        type="button"
+                        key={decision}
+                        className="btn"
+                        aria-pressed={active}
+                        disabled={
+                          busy ||
+                          scanning ||
+                          (decision === "Approved" &&
+                            needsOtherReviewer(reviewDoc))
+                        }
+                        style={{
+                          borderColor: color,
+                          color: active ? "white" : color,
+                          background: active ? color : "white",
+                        }}
+                        onClick={() => {
+                          if (decision === "Approved" && hasReviewFile) {
+                            void handleVerifyDecision("Approved");
+                            return;
+                          }
+                          setVerifyTarget({ doc: reviewDoc, decision });
+                          setVerifyReason("");
+                        }}
+                      >
+                        {
+                          {
+                            Approved: hasReviewFile
+                              ? "Approve"
+                              : "Approve without file",
+                            "Correction Required": "Request correction",
+                            Rejected: "Reject",
+                            "Not Applicable": "Mark N/A",
+                          }[decision]
+                        }
+                      </button>
+                    );
+                  })}
+                </div>
+                {verifyTarget.decision && (
+                  <>
+                    <label>
+                      {reasonRequired
+                        ? "Reason (required)"
+                        : "Remarks (optional)"}
+                      <textarea
+                        rows={2}
+                        style={{ display: "block", width: "100%" }}
+                        required={reasonRequired}
+                        value={verifyReason}
+                        onChange={(e) => setVerifyReason(e.target.value)}
+                        placeholder={
+                          reasonRequired
+                            ? verifyTarget.decision === "Approved"
+                              ? "Explain why approval is granted without an uploaded file."
+                              : "Explain what the owner needs to fix."
+                            : "Add a review note"
+                        }
+                      />
+                    </label>
+                    <div>
+                      <button
+                        className="btn primary"
+                        disabled={
+                          busy ||
+                          scanning ||
+                          (reasonRequired && verifyReason.trim().length < 3)
+                        }
+                        type="submit"
+                      >
+                        {verifyTarget.decision === "Correction Required"
+                          ? "Send correction request"
+                          : verifyTarget.decision === "Rejected"
+                            ? "Reject document"
+                            : verifyTarget.decision === "Approved"
+                              ? "Confirm approval without file"
+                              : "Confirm N/A"}
+                      </button>
+                    </div>
+                  </>
+                )}
+                {error && <div role="alert">{error}</div>}
+              </form>
+            </dialog>
           )}
 
-          {/* Checklist Table */}
-          <div style={{ overflowX: "auto" }}>
-            <table className="platform-table">
-              <thead>
-                <tr>
-                  <th>Document Type</th>
-                  <th>Req</th>
-                  <th>Doc No / Authority</th>
-                  <th>Expiry</th>
-                  <th>Source & Uploader</th>
-                  <th>Status</th>
-                  <th>Files</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(selectedCase.checklist || []).map((doc: any) => {
-                  return (
-                    <tr key={doc.id}>
-                      <td>
-                        <strong>{doc.documentType}</strong>
-                        {doc.rejectionReason && (
-                          <div style={{ fontSize: 12, color: "#b91c1c" }}>
-                            Note: {doc.rejectionReason}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        {doc.requiredForVehicle !== false
-                          ? "Mandatory"
-                          : "Optional"}
-                      </td>
-                      <td>
-                        {doc.documentNumber || "—"}
-                        {doc.attachment?.scanReview && (
-                          <small style={{ display: "block" }}>
-                            Scan:{" "}
-                            {doc.attachment.scanReview
-                              .suggestedDocumentNumber ||
-                              "Check number manually"}{" "}
-                            /{" "}
-                            {doc.attachment.scanReview.suggestedExpiryDate ||
-                              "Check expiry manually"}
+          <section
+            className="document-checklist"
+            aria-labelledby="checklist-heading"
+          >
+            <h3 id="checklist-heading">Document checklist</h3>
+            <div className="document-checklist-scroll">
+              <table className="platform-table">
+                <thead>
+                  <tr>
+                    <th>Document</th>
+                    <th>Details</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {checklist.map((doc: any) => {
+                    return (
+                      <tr key={doc.id}>
+                        <td>
+                          {canAssist ||
+                          doc.attachmentId ||
+                          doc.backAttachmentId ? (
+                            <button
+                              type="button"
+                              className="document-title-button"
+                              disabled={busy || scanning}
+                              onClick={() => {
+                                if (doc.attachmentId || doc.backAttachmentId) {
+                                  if (
+                                    canVerify &&
+                                    doc.effectiveState !== "Draft" &&
+                                    doc.effectiveState !== "Not Applicable"
+                                  )
+                                    openDocumentReview(doc);
+                                  else
+                                    void openPreview(
+                                      doc.attachmentId || doc.backAttachmentId,
+                                      doc.documentType,
+                                    );
+                                } else if (canAssist) openDocumentUpload(doc);
+                              }}
+                            >
+                              {doc.documentType}
+                            </button>
+                          ) : (
+                            <strong>{doc.documentType}</strong>
+                          )}
+                          {doc.rejectionReason && (
+                            <div style={{ fontSize: 12, color: "#b91c1c" }}>
+                              Note: {doc.rejectionReason}
+                            </div>
+                          )}
+                          <small className="document-row-meta">
+                            {doc.requiredForVehicle !== false
+                              ? "Required"
+                              : "Optional"}
                           </small>
-                        )}
-                        {doc.issuingAuthority && ` (${doc.issuingAuthority})`}
-                      </td>
-                      <td>{doc.expiryDate || "—"}</td>
-                      <td style={{ fontSize: 12 }}>
-                        <div>
-                          {doc.uploadSource?.replace(/_/g, " ").toLowerCase() ||
-                            "—"}
-                        </div>
-                        <div>{doc.uploadedByName || ""}</div>
-                      </td>
-                      <td>
-                        <span className={badgeTone(doc.effectiveState)}>
-                          {doc.effectiveState}
-                        </span>
-                      </td>
-                      <td style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                        {doc.attachmentId && (
-                          <button
-                            type="button"
-                            className="btn"
-                            onClick={() =>
-                              void openPreview(
-                                doc.attachmentId,
-                                `${doc.documentType} (Front)`,
-                              )
-                            }
+                        </td>
+                        <td>
+                          {doc.documentNumber && (
+                            <div>{doc.documentNumber}</div>
+                          )}
+                          {doc.expiryDate && (
+                            <small className="document-row-meta">
+                              Expires {doc.expiryDate.slice(0, 10)}
+                            </small>
+                          )}
+                          {(doc.attachmentId || doc.backAttachmentId) &&
+                            doc.uploadedByName && (
+                              <small className="document-row-meta">
+                                Uploaded by {doc.uploadedByName}
+                              </small>
+                            )}
+                        </td>
+                        <td>
+                          <span
+                            className="document-case-status"
+                            data-status={doc.effectiveState}
                           >
-                            View Front
-                          </button>
-                        )}
-                        {doc.backAttachmentId && (
-                          <button
-                            type="button"
-                            className="btn"
-                            onClick={() =>
-                              void openPreview(
-                                doc.backAttachmentId,
-                                `${doc.documentType} (Back)`,
-                              )
-                            }
-                          >
-                            View Back
-                          </button>
-                        )}
-                      </td>
-                      <td style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                        {canAssist && (
-                          <button
-                            type="button"
-                            className="btn"
-                            onClick={() => {
-                              if (scanning || busy) return;
-                              setReviewFiles([]);
-                              setReviewScan(doc.attachment?.scanReview || null);
-                              setReviewed(false);
-                              setVerifyTarget(null);
-                              setUploadTargetDoc(doc);
-                              setUploadForm({
-                                documentType: doc.documentType,
-                                documentNumber: doc.documentNumber || "",
-                                issuingAuthority: doc.issuingAuthority || "",
-                                issueDate: doc.issueDate || "",
-                                expiryDate: doc.expiryDate || "",
-                                attachmentId: doc.attachmentId || null,
-                                backAttachmentId: doc.backAttachmentId || null,
-                                uploadSource: "ADMIN_ASSISTED_WHATSAPP",
-                                notes: doc.notes || "",
-                                saveAsDraft: false,
-                              });
-                            }}
-                          >
-                            Upload On Behalf
-                          </button>
-                        )}
-                        {canVerify && (
-                          <button
-                            className="btn primary"
-                            type="button"
-                            disabled={busy || scanning}
-                            onClick={() => {
-                              setVerifyReason("");
-                              setNotice("");
-                              setError(null);
-                              setVerifyTarget({ doc, decision: "" });
-                            }}
-                          >
-                            Review document
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                            {doc.approvedWithoutFile &&
+                            doc.effectiveState === "Valid"
+                              ? "Approved without file"
+                              : doc.effectiveState === "Valid"
+                                ? "Approved"
+                                : doc.effectiveState}
+                          </span>
+                        </td>
+                        <td className="document-action-cell">
+                          {canAssist && (
+                            <button
+                              type="button"
+                              className="btn"
+                              onClick={() => {
+                                openDocumentUpload(doc);
+                              }}
+                            >
+                              {doc.attachmentId
+                                ? "Replace file"
+                                : "Upload file"}
+                            </button>
+                          )}
+                          {canVerify &&
+                            doc.effectiveState !== "Missing" &&
+                            doc.effectiveState !== "Draft" &&
+                            doc.effectiveState !== "Not Applicable" && (
+                              <button
+                                className="btn primary"
+                                type="button"
+                                disabled={busy || scanning}
+                                onClick={() => openDocumentReview(doc)}
+                              >
+                                Review document
+                              </button>
+                            )}
+                          {canVerify && doc.effectiveState === "Missing" && (
+                            <button
+                              type="button"
+                              className="btn document-approval-override"
+                              disabled={busy || scanning}
+                              onClick={() => {
+                                openDocumentReview(doc);
+                                setVerifyTarget({ doc, decision: "Approved" });
+                              }}
+                            >
+                              Approve without file
+                            </button>
+                          )}
+                          {(doc.attachmentId || doc.backAttachmentId) && (
+                            <details className="document-row-options">
+                              <summary
+                                className="btn"
+                                aria-label={`More actions for ${doc.documentType}`}
+                              >
+                                Files
+                              </summary>
+                              <div>
+                                {doc.attachmentId && (
+                                  <button
+                                    type="button"
+                                    className="btn"
+                                    onClick={() =>
+                                      void openPreview(
+                                        doc.attachmentId,
+                                        `${doc.documentType} (Front)`,
+                                      )
+                                    }
+                                  >
+                                    View Front
+                                  </button>
+                                )}
+                                {doc.backAttachmentId && (
+                                  <button
+                                    type="button"
+                                    className="btn"
+                                    onClick={() =>
+                                      void openPreview(
+                                        doc.backAttachmentId,
+                                        `${doc.documentType} (Back)`,
+                                      )
+                                    }
+                                  >
+                                    View Back
+                                  </button>
+                                )}
+                              </div>
+                            </details>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
 
           {selectedCase.timeline?.length > 0 && (
-            <div>
-              <h4 style={{ margin: "0 0 6px" }}>
-                Verification & Audit Timeline
-              </h4>
+            <details className="document-case-activity">
+              <summary>Case activity</summary>
               <ul
                 style={{
                   margin: 0,
@@ -1760,7 +2035,7 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
                   </li>
                 ))}
               </ul>
-            </div>
+            </details>
           )}
         </div>
       )}

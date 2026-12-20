@@ -1,8 +1,10 @@
 import { ApiPartners } from "../platform/ApiPartners";
 import { CityCatalog } from "../platform/CityCatalog";
 import { OperationsConsole } from "../platform/OperationsConsole";
+import "./assistance-notifications.css";
 import { useEffect, useState } from "react";
 import {
+  Bell,
   LayoutDashboard,
   Building2,
   Car,
@@ -22,7 +24,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { AdminNavIcon } from "./AdminNavIcons";
-import { logout, type Identity } from "../../api/client";
+import { api, logout, type Identity } from "../../api/client";
 import { AdminOwnersPanel } from "../owners/AdminOwnersPanel";
 import { AdminVehicleDocumentsPanel } from "../owners/AdminVehicleDocumentsPanel";
 import { AdminFinanceHub } from "../finance/AdminFinanceHub";
@@ -146,16 +148,101 @@ const navigation = [
     permission: "platform:settings:read",
   },
 ];
+type AssistanceAlert = {
+  id: string;
+  ownerName: string;
+  vehicleRegistration: string;
+  requestCode: string;
+};
+
+function AssistanceNotifications({ onOpen }: { onOpen: (id: string) => void }) {
+  const [alerts, setAlerts] = useState<AssistanceAlert[]>([]);
+  const [count, setCount] = useState(0);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: number;
+    async function refresh() {
+      try {
+        const { data } = await api<{ items: AssistanceAlert[]; pagination: { total: number } }>(
+          "/platform/vehicle-document-requests?tab=assistance_requested&limit=10",
+          { signal: controller.signal },
+        );
+        if (controller.signal.aborted) return;
+        setAlerts(data.items);
+        setCount(data.pagination.total);
+        setFailed(false);
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      } finally {
+        if (!controller.signal.aborted) timer = window.setTimeout(refresh, 30000);
+      }
+    }
+    void refresh();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  return <details className="admin-assistance-alerts">
+    <summary className="btn" aria-label={`Document assistance notifications (${count} pending)`}>
+      <Bell size={16} aria-hidden="true" /><span aria-live="polite">{count || ""}</span>
+    </summary>
+    <div className="admin-assistance-list">
+      <strong>Document assistance ? {count} pending</strong>
+      {failed && <p role="status">Unable to refresh requests. Retrying shortly.</p>}
+      {!failed && !count && <p>No pending assistance requests.</p>}
+      {alerts.map((alert) => (
+        <button key={alert.id} className="btn" onClick={(event) => {
+          event.currentTarget.closest("details")?.removeAttribute("open");
+          onOpen(alert.id);
+        }}>
+          <strong>{alert.ownerName}</strong>
+          <span>{alert.vehicleRegistration} ? {alert.requestCode}</span>
+        </button>
+      ))}
+      {count > alerts.length && <button className="btn" onClick={(event) => {
+        event.currentTarget.closest("details")?.removeAttribute("open");
+        onOpen("");
+      }}>View all pending requests</button>}
+    </div>
+  </details>;
+}
+
 export function PlatformScreen({ user }: { user: Identity }) {
   const available = navigation.filter((n) => canPlatform(user, n.permission));
   const groups = Array.from(new Set(available.map((i) => i.group)));
-  const [page, setPage] = useState(available[0]?.id || "");
+  const [page, setPage] = useState(() => {
+    if (new URLSearchParams(window.location.search).has("documentCase") && available.some((item) => item.id === "vehicle-documents")) return "vehicle-documents";
+    return available[0]?.id || "";
+  });
+  const [assistanceSelection, setAssistanceSelection] = useState<{ id: string; revision: number }>();
   const [pinned, setPinned] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const collapsed = !pinned && !hovered && !navigationOpen;
   const active = available.find((n) => n.id === page) || available[0];
+  function navigateWorkspace(id: string) {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("documentCase")) {
+      url.searchParams.delete("documentCase");
+      window.history.replaceState(null, "", url);
+    }
+    setAssistanceSelection(undefined);
+    setPage(id);
+  }
+
+  useEffect(() => {
+    function restoreCasePage() {
+      if (new URLSearchParams(window.location.search).has("documentCase") &&
+        canPlatform(user, "platform:operators:read")) setPage("vehicle-documents");
+    }
+    window.addEventListener("popstate", restoreCasePage);
+    return () => window.removeEventListener("popstate", restoreCasePage);
+  }, [user]);
+
   function toggleGroup(grp: string) {
     setCollapsedGroups((prev) => ({ [grp]: !(prev[grp] ?? true) }));
   }
@@ -207,7 +294,7 @@ export function PlatformScreen({ user }: { user: Identity }) {
                     title={item.label}
                     className={`${collapsed ? "admin-rail-btn " : ""}${isActive ? "active" : ""}`.trim()}
                     aria-current={isActive ? "page" : undefined}
-                    onClick={() => { setPage(item.id); setNavigationOpen(false); }}
+                    onClick={() => { navigateWorkspace(item.id); setNavigationOpen(false); }}
                   >
                     <span className="admin-nav-icon-wrap" aria-hidden="true">
                       <AdminNavIcon id={item.id} size={collapsed ? 20 : 19} />
@@ -252,7 +339,7 @@ export function PlatformScreen({ user }: { user: Identity }) {
                       type="button"
                       className={`admin-nav-child ${isActive ? "active" : ""}`}
                       aria-current={isActive ? "page" : undefined}
-                      onClick={() => { setPage(item.id); setNavigationOpen(false); }}
+                      onClick={() => { navigateWorkspace(item.id); setNavigationOpen(false); }}
                     >
                       <span className="admin-nav-icon-wrap" aria-hidden="true">
                         <AdminNavIcon id={item.id} size={17} />
@@ -284,6 +371,12 @@ export function PlatformScreen({ user }: { user: Identity }) {
         <header className="platform-topbar">
           <div className="admin-breadcrumb"><button className="btn admin-nav-toggle" aria-label={navigationOpen ? "Close menu" : "Open menu"} aria-expanded={navigationOpen} aria-controls="admin-navigation" onClick={() => setNavigationOpen(v => !v)}>{navigationOpen ? <X size={20} /> : <Menu size={20} />}</button><span>Workspace</span><ChevronRight size={14} /><strong>{active?.label || "Access required"}</strong></div>
           <div>
+            {available.some((item) => item.id === "vehicle-documents") && (
+              <AssistanceNotifications onOpen={(id) => {
+                setAssistanceSelection((previous) => ({ id, revision: (previous?.revision || 0) + 1 }));
+                setPage("vehicle-documents");
+              }} />
+            )}
             <div className="admin-identity"><span className="admin-avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span><div><strong>{user.name}</strong><small>{user.platformProfile || "Super Admin"}</small></div></div>
             <button className="btn" onClick={() => void logout()}>
               <LogOut size={16} />
@@ -300,7 +393,7 @@ export function PlatformScreen({ user }: { user: Identity }) {
                   <span className="admin-role-pill">{user.platformProfile || "Super Admin"}</span>
                 )}
               </div>
-              {active?.id !== "overview" && (
+              {active?.id !== "overview" && active?.id !== "vehicle-documents" && (
                 <p>
                   {active?.id === "owners" ? "Owner accounts, connected operators and fleet verification." : active?.id === "operators" ? "Onboard operators, review accounts and manage platform access." : active?.id === "finance" ? "Review payments, settlements and financial activity." : "Manage accounts, fleet and daily operations."}
                 </p>
@@ -319,7 +412,7 @@ export function PlatformScreen({ user }: { user: Identity }) {
                       key={id}
                       type="button"
                       className="admin-shortcut-pill"
-                      onClick={() => setPage(id)}
+                      onClick={() => navigateWorkspace(id)}
                     >
                       <span aria-hidden="true"><AdminNavIcon id={navIcon} size={16} /></span>
                       <strong>{label}</strong>
@@ -342,7 +435,7 @@ export function PlatformScreen({ user }: { user: Identity }) {
           ) : active.id === "owners" ? (
             <AdminOwnersPanel user={user} />
           ) : active.id === "vehicle-documents" ? (
-            <AdminVehicleDocumentsPanel user={user} />
+            <AdminVehicleDocumentsPanel key={assistanceSelection?.revision} user={user} assistanceCaseId={assistanceSelection?.id} />
           ) : active.id === "finance" ? (
             <AdminFinanceHub user={user} />
           ) : active.id === "monitor" ? (

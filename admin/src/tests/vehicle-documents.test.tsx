@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
@@ -19,6 +20,14 @@ afterEach(cleanup);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.history.replaceState(null, "", "/");
+  window.scrollTo = vi.fn();
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+  };
 });
 
 const ADMIN_USER = {
@@ -81,7 +90,7 @@ const CASE_DETAIL = {
   timeline: [],
 };
 
-it("renders 9 KPI cards, 11 queue tabs, and lets Verification Officer approve another executive's upload", async () => {
+it("opens the verification queue and lets an officer approve another executive's upload", async () => {
   vi.mocked(api).mockImplementation(async (path: string) => {
     if (path.includes("/team-members")) return { data: [] } as any;
     if (path.includes("/verify")) return { data: {} } as any;
@@ -107,32 +116,54 @@ it("renders 9 KPI cards, 11 queue tabs, and lets Verification Officer approve an
 
   render(<AdminVehicleDocumentsPanel user={ADMIN_USER} />);
 
-  expect(await screen.findByText("DOC-000125")).toBeTruthy();
+  expect(await screen.findByText(/^DOC-000125/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Verify documents/ }));
   expect(
-    screen.getAllByText("Assistance Requested").length,
-  ).toBeGreaterThanOrEqual(2);
-  expect(
-    screen.getAllByText("Correction Required").length,
-  ).toBeGreaterThanOrEqual(2);
+    screen
+      .getByRole("button", { name: /Verify documents/ })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  await waitFor(() =>
+    expect(
+      vi
+        .mocked(api)
+        .mock.calls.some(([path]) => path.includes("tab=pending_verification")),
+    ).toBe(true),
+  );
 
   fireEvent.click(screen.getByRole("button", { name: "Review Case" }));
   expect(await screen.findByText("Registration Certificate (RC)")).toBeTruthy();
+  expect(new URLSearchParams(window.location.search).get("documentCase")).toBe(
+    "case-1",
+  );
+  expect(screen.queryByRole("button", { name: "Review Case" })).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: "Review document" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start review" }));
+  expect(
+    screen.getByRole("dialog", { name: "Review vehicle document" }),
+  ).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Request correction" }));
   expect(
     screen
-      .getByRole("button", { name: "Confirm Correction Required" })
+      .getByRole("button", { name: "Send correction request" })
       .hasAttribute("disabled"),
   ).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-  fireEvent.click(screen.getByRole("button", { name: "Confirm Approved" }));
 
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(
       "/platform/vehicle-document-requests/documents/doc-rc/verify",
       expect.objectContaining({ method: "POST" }),
     ),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Back to document queue" }),
+  );
+  expect(
+    await screen.findByRole("button", { name: "Review Case" }),
+  ).toBeTruthy();
+  expect(new URLSearchParams(window.location.search).has("documentCase")).toBe(
+    false,
   );
 });
 
@@ -152,6 +183,7 @@ it("reviews an assisted upload before saving and continues with the next documen
       },
     ],
   };
+  let insuranceApproved = false;
   vi.mocked(api).mockImplementation(async (path: string) => {
     if (path.endsWith("/attachments"))
       return {
@@ -165,7 +197,21 @@ it("reviews an assisted upload before saving and continues with the next documen
         },
       } as any;
     if (path.endsWith("/upload-on-behalf")) return { data: {} } as any;
-    if (path.endsWith("/case-1")) return { data: detail } as any;
+    if (path.endsWith("/doc-one/verify")) {
+      insuranceApproved = true;
+      return { data: {} } as any;
+    }
+    if (path.endsWith("/case-1"))
+      return {
+        data: {
+          ...detail,
+          checklist: detail.checklist.map((doc) =>
+            insuranceApproved && doc.id === "doc-one"
+              ? { ...doc, effectiveState: "Valid", approvedWithoutFile: true }
+              : doc,
+          ),
+        },
+      } as any;
     if (path.endsWith("/team-members") || path.endsWith("/expiry-reminders"))
       return { data: [] } as any;
     return { data: { items: [CASE_ROW], kpis: {} } } as any;
@@ -175,12 +221,52 @@ it("reviews an assisted upload before saving and continues with the next documen
   const { container } = render(
     <AdminVehicleDocumentsPanel user={ADMIN_USER} />,
   );
-  await screen.findByText("DOC-000125");
+  await screen.findByText(/^DOC-000125/);
   fireEvent.click(screen.getByRole("button", { name: "Review Case" }));
   await screen.findByText("Vehicle Insurance");
+  const insuranceRow = screen.getByRole("row", { name: /Vehicle Insurance/ });
   fireEvent.click(
-    screen.getAllByRole("button", { name: "Upload On Behalf" })[0],
+    within(insuranceRow).getByRole("button", { name: "Approve without file" }),
   );
+  const approveWithoutFile = screen.getByRole("button", {
+    name: "Confirm approval without file",
+  });
+  expect(approveWithoutFile.hasAttribute("disabled")).toBe(true);
+  fireEvent.change(screen.getByLabelText("Reason (required)"), {
+    target: { value: "Verified in person" },
+  });
+  fireEvent.click(approveWithoutFile);
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith(
+      "/platform/vehicle-document-requests/documents/doc-one/verify",
+      expect.objectContaining({
+        body: JSON.stringify({
+          decision: "Approved",
+          reason: "Verified in person",
+        }),
+      }),
+    ),
+  );
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Review vehicle document" }),
+    ).toBeNull(),
+  );
+  await waitFor(() =>
+    expect(
+      within(insuranceRow).getByText("Approved without file"),
+    ).toBeTruthy(),
+  );
+  expect(screen.getAllByRole("row").at(-1)).toBe(insuranceRow);
+  expect(
+    within(insuranceRow).queryByRole("button", {
+      name: "Approve without file",
+    }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Vehicle Insurance" }));
+  expect(
+    screen.getByRole("dialog", { name: "Upload vehicle document" }),
+  ).toBeTruthy();
   fireEvent.change(container.querySelector('input[type="file"]')!, {
     target: {
       files: [new File(["image"], "policy.png", { type: "image/png" })],

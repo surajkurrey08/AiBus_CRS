@@ -31,6 +31,12 @@ afterEach(cleanup);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+  };
 });
 
 const SAMPLE_CASE = {
@@ -104,16 +110,17 @@ it("renders Vehicle Document Requests, direct upload & WhatsApp assistance optio
   expect(screen.getByText("Blurry back scan")).toBeTruthy();
 
   fireEvent.click(
-    screen.getByRole("button", { name: "Option B: Request Admin Assistance" }),
+    screen.getAllByRole("button", { name: "Request Admin Assistance" })[0],
   );
-  expect(await screen.findByText("+91 98220 11223")).toBeTruthy();
   expect(
-    screen.getByRole("link", { name: "Open WhatsApp with Prefilled Message" }),
+    await screen.findByRole("dialog", { name: "Request Admin Assistance" }),
   ).toBeTruthy();
+  expect(screen.queryByText("+91 98220 11223")).toBeNull();
+  expect(screen.getByRole("link", { name: "Open WhatsApp" })).toBeTruthy();
 
   fireEvent.click(
     screen.getByRole("button", {
-      name: "Create / Update Admin Assistance Request",
+      name: "Submit request",
     }),
   );
   await waitFor(() =>
@@ -165,9 +172,8 @@ it("requires review, saves corrected details and opens the next missing document
   URL.revokeObjectURL = vi.fn();
   const { container } = render(<VehicleDocumentRequestsPage />);
   await screen.findByText("DOC-000125");
-  fireEvent.click(
-    screen.getAllByRole("button", { name: "Upload" })[0],
-  );
+  fireEvent.click(screen.getAllByRole("button", { name: "Upload" })[0]);
+  expect(screen.getByRole("dialog").hasAttribute("open")).toBe(true);
   fireEvent.change(container.querySelector('input[type="file"]')!, {
     target: {
       files: [new File(["image"], "policy.png", { type: "image/png" })],
@@ -212,4 +218,6 @@ it("requires review, saves corrected details and opens the next missing document
       }) as HTMLInputElement
     ).checked,
   ).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

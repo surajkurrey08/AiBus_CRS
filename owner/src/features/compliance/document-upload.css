@@ -1,0 +1,108 @@
+body:has(.op-upload-dialog[open]) {
+  overflow: hidden;
+}
+.op-upload-dialog {
+  width: min(800px, 94vw);
+  max-width: none;
+  max-height: 94dvh;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  color: var(--op-text);
+  background: white;
+  box-shadow: 0 24px 80px #101c3540;
+}
+.op-upload-dialog::backdrop {
+  background: rgb(12 24 44 / 55%);
+}
+.op-upload-dialog .document-editor {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: 94dvh;
+}
+.op-upload-heading,
+.op-upload-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 20px;
+}
+.op-upload-heading {
+  border-bottom: 1px solid var(--op-border);
+}
+.op-upload-heading small {
+  color: var(--op-muted);
+}
+.op-upload-heading h2 {
+  margin: 4px 0 0;
+  font-size: 18px;
+}
+.op-upload-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 18px 20px;
+  background: #f8fafc;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.op-upload-body input {
+  min-width: 0;
+}
+.op-upload-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--op-border);
+}
+.op-upload-actions [role="alert"] {
+  flex-basis: 100%;
+  margin: 0;
+}
+.op-upload-body .op-field {
+  align-content: start;
+}
+.op-review {
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+  background: white;
+  border: 1px solid var(--op-border);
+  border-radius: 10px;
+}
+.op-review img {
+  display: block;
+  margin: auto;
+}
+.op-review-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--op-border);
+  overflow-wrap: anywhere;
+}
+.op-review-values dt,
+.op-review-values small {
+  font-size: 12px;
+  color: var(--op-muted);
+}
+.op-review-values dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+.op-review label {
+  cursor: pointer;
+}
+.op-review input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: #aa1019;
+}
+.op-assistance-dialog {
+  width: min(520px, 94vw);
+}

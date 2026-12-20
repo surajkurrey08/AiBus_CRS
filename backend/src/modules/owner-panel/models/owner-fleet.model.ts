@@ -172,6 +172,7 @@ export const OwnerVehicleDocument = model(
     uploadedAt: { type: Date, default: null },
     submittedAt: { type: Date, default: null },
     isDraft: { type: Boolean, default: false },
+    approvedWithoutFile: { type: Boolean, default: false },
     verificationStatus: {
       type: String,
       enum: ["Pending", "Verified", "Rejected", "Correction Required", "Not Applicable"],

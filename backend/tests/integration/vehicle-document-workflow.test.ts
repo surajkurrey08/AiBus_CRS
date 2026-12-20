@@ -13,6 +13,19 @@ import { backfillLegacyVehicleDocumentCases } from "../../src/modules/owner-pane
 import { runOwnerComplianceRemindersSweep } from "../../src/modules/owner-panel/services/owner-reminders.service.js";
 import { resetRequirementSeedCache } from "../../src/modules/owner-panel/services/vehicle-doc-requirements.service.js";
 
+import { evaluateEffectiveDocumentState } from "../../src/modules/owner-panel/services/vehicle-doc-compliance.service.js";
+
+it("recognizes an audited approval recorded before the no-file flag existed", () => {
+  const legacyApproval = {
+    verificationStatus: "Verified",
+    reviewAction: "Approved",
+    verifiedBy: "admin-id",
+    verificationDate: new Date("2026-12-20T00:00:00Z"),
+  };
+  expect(evaluateEffectiveDocumentState(legacyApproval).effectiveState).toBe("Valid");
+  expect(evaluateEffectiveDocumentState({ ...legacyApproval, verifiedBy: null }).effectiveState).toBe("Missing");
+});
+
 const UPLOAD_DIR = join(tmpdir(), `crs-doc-wf-test-${Date.now()}`);
 
 const TINY_PNG = Buffer.from(

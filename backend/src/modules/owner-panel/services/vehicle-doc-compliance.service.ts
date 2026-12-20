@@ -24,6 +24,17 @@ export type EffectiveDocState =
   | "Pending Verification"
   | "Valid";
 
+export function isApprovedWithoutFile(doc: any): boolean {
+  return Boolean(
+    !doc.attachmentId &&
+    !doc.backAttachmentId &&
+    !doc.isDraft &&
+    doc.verificationStatus === "Verified" &&
+    doc.reviewAction === "Approved" &&
+    (doc.approvedWithoutFile || (doc.verifiedBy && doc.verificationDate))
+  );
+}
+
 export function evaluateEffectiveDocumentState(
   doc: any,
   versions: any[] = [],
@@ -51,7 +62,8 @@ export function evaluateEffectiveDocumentState(
   }
 
   const hasContent = Boolean(
-    doc.attachmentId || doc.backAttachmentId || doc.documentNumber,
+    doc.attachmentId || doc.backAttachmentId || doc.documentNumber ||
+    isApprovedWithoutFile(doc),
   );
   if (!hasContent) {
     return {

@@ -1,0 +1,231 @@
+.document-work-queues {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 12px;
+}
+.document-work-queue,
+.document-review-start {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid #dce4ee;
+  border-radius: 12px;
+  color: #182b45;
+  background: white;
+  text-align: left;
+}
+.document-work-queue {
+  cursor: pointer;
+  font: inherit;
+}
+.document-work-queue[aria-pressed="true"],
+.document-work-queue:hover {
+  border-color: #be2442;
+  background: #fff5f7;
+}
+.document-work-queue b {
+  font-size: 23px;
+  color: #9b1230;
+}
+.document-work-queue small,
+.document-review-start small {
+  display: block;
+  margin-top: 4px;
+  color: #576780;
+}
+.document-case-list {
+  overflow-x: auto;
+}
+.document-case-list tr[data-selected="true"] td {
+  background: #fff5f7;
+}
+.document-case-panel {
+  scroll-margin-top: 90px;
+}
+.document-case-status {
+  display: inline-block;
+  background: #eef2f7;
+  color: #344763;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.document-case-status[data-status="Pending Verification"] {
+  background: #fff1d7;
+  color: #764700;
+}
+.document-case-status[data-status="Approved"] {
+  background: #e6f5eb;
+  color: #185835;
+}
+.document-case-status[data-status="Assistance Requested"] {
+  background: #e6efff;
+  color: #254c8e;
+}
+.document-case-status[data-status="Rejected"] {
+  background: #fde9ec;
+  color: #921a35;
+}
+.document-whatsapp {
+  padding: 16px;
+  background: #f6fbf8;
+  border: 1px solid #cfe5d8;
+  border-radius: 12px;
+}
+.document-whatsapp-header,
+.document-whatsapp-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.document-whatsapp-header {
+  justify-content: space-between;
+}
+.document-whatsapp h4 {
+  margin: 0 0 6px;
+}
+.document-whatsapp p {
+  margin: 4px 0;
+}
+.document-whatsapp details {
+  margin-top: 12px;
+}
+.document-whatsapp summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.document-whatsapp details form {
+  margin-top: 12px;
+}
+.document-whatsapp-actions a {
+  text-decoration: none;
+}
+.document-case-panel {
+  background: white;
+  border-radius: 12px;
+}
+.admin-document-dialog {
+  width: min(880px, 94vw);
+  max-width: none;
+  max-height: 92dvh;
+  border: 0;
+  border-radius: 15px;
+  margin: auto;
+  padding: 0;
+  background: white;
+  color: #182b45;
+  box-shadow: 0 24px 80px #101c3540;
+}
+.admin-document-dialog::backdrop {
+  background: #101c3580;
+}
+body:has(.admin-document-dialog[open]) {
+  overflow: hidden;
+}
+.document-title-button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  font-weight: 650;
+  color: #a1132b;
+  cursor: pointer;
+}
+.document-title-button:hover {
+  text-decoration: underline;
+}
+.document-action-cell > .btn {
+  margin: 3px;
+}
+.document-case-header,
+.document-case-title,
+.document-case-assignment,
+.document-case-meta {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.document-case-header {
+  justify-content: space-between;
+  padding: 18px;
+  border: 1px solid #e1e7ef;
+  border-radius: 12px;
+}
+.document-case-title h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.document-case-meta {
+  margin-top: 7px;
+  color: #536780;
+  font-size: 13px;
+}
+.document-case-assignment select {
+  width: auto;
+  max-width: 100%;
+}
+.document-checklist {
+  border: 1px solid #e1e7ef;
+  border-radius: 12px;
+}
+.document-checklist h3 {
+  margin: 0;
+  padding: 14px 16px;
+  font-size: 15px;
+}
+.document-checklist-scroll {
+  overflow-x: auto;
+}
+.document-checklist .platform-table td {
+  padding: 10px 14px;
+}
+.document-row-meta {
+  display: block;
+  margin-top: 3px;
+  color: #536780;
+}
+.document-row-options {
+  display: inline-block;
+  vertical-align: middle;
+}
+.document-row-options summary {
+  list-style: none;
+  cursor: pointer;
+}
+.document-row-options summary::-webkit-details-marker {
+  display: none;
+}
+.document-row-options > div {
+  display: grid;
+  gap: 5px;
+  padding-top: 6px;
+}
+.document-case-activity {
+  padding: 12px 16px;
+}
+.document-case-activity summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.document-case-activity ul {
+  margin-top: 10px !important;
+}
+.document-case-status[data-status="Missing"] {
+  background: #fff0ed;
+  color: #923527;
+}
+.document-action-cell .document-approval-override {
+  border-color: #d7b17c;
+  color: #764700;
+  background: #fff8eb;
+}
+.document-action-cell .document-approval-override:not(:disabled):hover {
+  border-color: #9b6b29;
+  background: #ffefcf;
+}

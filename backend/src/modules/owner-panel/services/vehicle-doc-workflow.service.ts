@@ -17,6 +17,7 @@ import { listApplicableRequirementsForVehicle } from "./vehicle-doc-requirements
 import { ensureOwnerAccountIndexes } from "./owner-admin.service.js";
 import {
   evaluateEffectiveDocumentState,
+  isApprovedWithoutFile,
   evaluateVehicleDocumentCompliance,
   recomputeVerificationCase,
 } from "./vehicle-doc-compliance.service.js";
@@ -585,6 +586,7 @@ async function hydrateCaseDetail(vCase: any, config?: Config) {
       id: String(doc._id),
       verificationCaseId: doc.verificationCaseId ? String(doc.verificationCaseId) : String(vCase._id),
       effectiveState: ev.effectiveState,
+      approvedWithoutFile: isApprovedWithoutFile(doc),
       hasActiveApprovedFallback: ev.hasActiveApprovedFallback,
       effectiveExpiryDate: ev.effectiveExpiryDate,
       expiryRequired: reqRule ? Boolean(reqRule.expiryRequired) : true,
@@ -916,6 +918,7 @@ async function applyChecklistDocumentUpload(params: {
       doc.isDraft = isDraft;
       if (!isDraft) doc.submittedAt = now;
       // CRITICAL: Document upload alone NEVER auto-approves!
+      doc.approvedWithoutFile = false;
       doc.verificationStatus = "Pending";
       doc.reviewAction = "Pending";
       doc.verifiedBy = null;
@@ -1050,6 +1053,7 @@ export async function submitOwnerDocumentRequest(
       if (d.verificationStatus !== "Verified" && d.reviewAction !== "Approved") {
         d.isDraft = false;
         d.submittedAt = now;
+        d.approvedWithoutFile = false;
         d.verificationStatus = "Pending";
         d.reviewAction = "Pending";
         d.status = "Pending Verification";
@@ -1370,7 +1374,7 @@ export async function getOperatorVehicleDocumentStatus(
       ? M.OwnerProfile.findById(veh.ownerProfileId).select("name phone email").lean() as Promise<any>
       : Promise.resolve(null),
     M.OwnerVehicleDocument.find({ vehicleId: veh._id })
-      .select("documentType customTypeName requiredForVehicle verificationStatus reviewAction status expiryDate rejectionReason correctionNotes versionNumber uploadSource isDraft")
+      .select("documentType customTypeName requiredForVehicle verificationStatus reviewAction status expiryDate rejectionReason correctionNotes versionNumber uploadSource isDraft approvedWithoutFile verifiedBy verificationDate attachmentId backAttachmentId")
       .lean() as Promise<any[]>,
     evaluateVehicleDocumentCompliance(veh._id),
     M.VehicleDocumentVerificationActivity.find({ vehicleId: veh._id })
@@ -1811,29 +1815,35 @@ export async function adminVerifyDocumentDecision(
   },
   requestId?: string,
 ) {
-  const doc: any = await M.OwnerVehicleDocument.findById(documentId);
-  if (!doc) fail(404, "DOCUMENT_NOT_FOUND", "Vehicle document not found");
-
   const wf = await getDocumentWorkflowSettings();
-  // Maker-Checker Rule: verifier cannot be the same user who uploaded this document version!
-  if (
-    wf.enforceMakerChecker &&
-    input.decision === "Approved" &&
-    doc.uploadedByUserId &&
-    String(doc.uploadedByUserId) === String(admin.userId)
-  ) {
-    fail(
-      403,
-      "MAKER_CHECKER_VIOLATION",
-      "Separation of duties requires a different Verification Officer to approve a document uploaded by you",
-    );
-  }
-
   return runTransaction(async (session) => {
+    const doc: any = await M.OwnerVehicleDocument.findById(documentId).session(session ?? null);
+    if (!doc) fail(404, "DOCUMENT_NOT_FOUND", "Vehicle document not found");
+
+    // Maker-Checker Rule: verifier cannot be the same user who uploaded this document version!
+    if (
+      wf.enforceMakerChecker &&
+      input.decision === "Approved" &&
+      doc.uploadedByUserId &&
+      String(doc.uploadedByUserId) === String(admin.userId)
+    ) {
+      fail(
+        403,
+        "MAKER_CHECKER_VIOLATION",
+        "Separation of duties requires a different Verification Officer to approve a document uploaded by you",
+      );
+    }
+
     const actor: any = await M.User.findById(admin.userId).select("name").session(session ?? null).lean();
     const now = new Date();
     const reasonText = (input.reason || input.remarks || "").trim();
 
+    const approvedWithoutFile = input.decision === "Approved" && !doc.attachmentId && !doc.backAttachmentId;
+    if (approvedWithoutFile && reasonText.length < 3) {
+      fail(400, "APPROVAL_REASON_REQUIRED", "Enter a reason to approve without an uploaded file");
+    }
+
+    doc.approvedWithoutFile = approvedWithoutFile;
     if (input.decision === "Approved") {
       doc.verificationStatus = "Verified";
       doc.reviewAction = "Approved";
@@ -1895,6 +1905,7 @@ export async function adminVerifyDocumentDecision(
             uploadedByUserId: doc.uploadedByUserId ? String(doc.uploadedByUserId) : null,
             verifiedByUserId: admin.userId,
             uploadSource: doc.uploadSource,
+            approvedWithoutFile,
           },
           requestId,
         },
@@ -1926,6 +1937,7 @@ export async function adminVerifyDocumentDecision(
             vehicleId: String(doc.vehicleId),
             documentType: doc.documentType,
             decision: input.decision,
+            approvedWithoutFile,
             reason: reasonText,
           },
         },

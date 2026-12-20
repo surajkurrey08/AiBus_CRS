@@ -1,0 +1,19 @@
+.admin-assistance-alerts { position: relative; }
+.admin-assistance-alerts > summary { list-style: none; cursor: pointer; }
+.admin-assistance-alerts > summary::-webkit-details-marker { display: none; }
+.admin-assistance-list {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  max-height: 65vh;
+  overflow: auto;
+  width: min(315px, 72vw);
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+  background: white;
+  border: 1px solid #dce4ee;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px #18263a24;
+}
+.admin-assistance-list button { display: grid; justify-items: start; text-align: left; }
