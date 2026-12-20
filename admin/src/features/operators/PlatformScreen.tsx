@@ -169,6 +169,10 @@ function AssistanceNotifications({ onOpen }: { onOpen: (id: string) => void }) {
           { signal: controller.signal },
         );
         if (controller.signal.aborted) return;
+        if (!Array.isArray(data?.items) || typeof data.pagination?.total !== "number") {
+          setFailed(true);
+          return;
+        }
         setAlerts(data.items);
         setCount(data.pagination.total);
         setFailed(false);
