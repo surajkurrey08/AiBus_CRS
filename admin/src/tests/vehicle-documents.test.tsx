@@ -118,6 +118,13 @@ it("renders 9 KPI cards, 11 queue tabs, and lets Verification Officer approve an
   fireEvent.click(screen.getByRole("button", { name: "Review Case" }));
   expect(await screen.findByText("Registration Certificate (RC)")).toBeTruthy();
 
+  fireEvent.click(screen.getByRole("button", { name: "Review document" }));
+  fireEvent.click(screen.getByRole("button", { name: "Request correction" }));
+  expect(
+    screen
+      .getByRole("button", { name: "Confirm Correction Required" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Approve" }));
   fireEvent.click(screen.getByRole("button", { name: "Confirm Approved" }));
 

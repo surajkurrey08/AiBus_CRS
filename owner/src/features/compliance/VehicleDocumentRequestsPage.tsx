@@ -1,5 +1,6 @@
+import "../../../../integrations/owner-connections/document-workflow.css";
 import { DocumentScanReview } from "../../../../integrations/owner-connections/DocumentScanReview";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ownerPanelApi } from "../../api";
 
 function caseBadgeTone(status: string) {
@@ -124,6 +125,7 @@ export function VehicleDocumentRequestsPage() {
 
   function openEditorForDoc(item: any) {
     if (scanning) return;
+    setAssistOpen(false);
     setEditingDoc(item);
     setReviewFiles([]);
     setReviewScan(item.attachment?.scanReview || null);
@@ -260,13 +262,27 @@ export function VehicleDocumentRequestsPage() {
     }
   }
 
+  const editor = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (editingDoc) editor.current?.scrollIntoView?.({ block: "start" });
+  }, [editingDoc]);
+
+  const drafts = (detail?.checklist || []).filter(
+    (doc: any) =>
+      doc.id &&
+      doc.effectiveState === "Draft" &&
+      doc.attachmentId &&
+      (!doc.requiresFrontAndBack || doc.backAttachmentId) &&
+      (!doc.expiryRequired || doc.expiryDate),
+  );
   async function submitAllUploaded() {
-    if (!detail) return;
+    if (!detail || !drafts.length) return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
       await ownerPanelApi.submitDocumentRequest(detail.id, {
+        documentIds: drafts.map((doc: any) => doc.id),
         remarks:
           "Owner submitted uploaded compliance documents for verification",
       });
@@ -318,26 +334,26 @@ export function VehicleDocumentRequestsPage() {
       {notice && <div className="op-alert success">{notice}</div>}
       {error && <div className="op-alert error">{error}</div>}
 
-      <div className="op-kpi-grid">
-        <div className="op-kpi-card">
+      <div className="document-summary">
+        <div>
           <span className="op-kpi-label">Vehicle Requests</span>
-          <span className="op-kpi-val">{summary.total || 0}</span>
+          <span>{summary.total || 0}</span>
         </div>
-        <div className="op-kpi-card">
+        <div>
           <span className="op-kpi-label">Pending / Action Needed</span>
-          <span className="op-kpi-val">{summary.pending || 0}</span>
+          <span>{summary.pending || 0}</span>
         </div>
-        <div className="op-kpi-card">
+        <div>
           <span className="op-kpi-label">WhatsApp Assistance</span>
-          <span className="op-kpi-val">{summary.assistanceRequested || 0}</span>
+          <span>{summary.assistanceRequested || 0}</span>
         </div>
-        <div className="op-kpi-card">
+        <div>
           <span className="op-kpi-label">Compliance Approved</span>
-          <span className="op-kpi-val">{summary.approved || 0}</span>
+          <span>{summary.approved || 0}</span>
         </div>
-        <div className="op-kpi-card">
+        <div>
           <span className="op-kpi-label">Rejected / Expired</span>
-          <span className="op-kpi-val">{summary.rejected || 0}</span>
+          <span>{summary.rejected || 0}</span>
         </div>
       </div>
 
@@ -376,7 +392,7 @@ export function VehicleDocumentRequestsPage() {
                 <th>Category</th>
                 <th>Assigned Operator</th>
                 <th>Request Date</th>
-                <th>Req / Up / Miss / Pend / Appr / Rej / Exp</th>
+                <th>Document progress</th>
                 <th>Overall Status</th>
                 <th>Updated</th>
                 <th>Actions</th>
@@ -405,10 +421,24 @@ export function VehicleDocumentRequestsPage() {
                     <td>{c.operator?.company || "Unassigned"}</td>
                     <td>{formatDateTime(c.createdAt)}</td>
                     <td style={{ fontSize: 12 }}>
-                      {counts.required || 0} / {counts.uploaded || 0} /{" "}
-                      {counts.missing || 0} / {counts.pendingApproval || 0} /{" "}
-                      {counts.approved || 0} / {counts.rejected || 0} /{" "}
-                      {(counts.expiringSoon || 0) + (counts.expired || 0)}
+                      <strong>
+                        {counts.approved || 0} of {counts.required || 0}{" "}
+                        approved
+                      </strong>
+                      <br />
+                      {counts.missing || 0} missing ·{" "}
+                      {counts.pendingApproval || 0} in review{" "}
+                      {counts.rejected > 0 && (
+                        <> · {counts.rejected} rejected</>
+                      )}{" "}
+                      {(counts.expiringSoon || counts.expired) > 0 && (
+                        <>
+                          {" "}
+                          · {(counts.expiringSoon || 0) +
+                            (counts.expired || 0)}{" "}
+                          expiring or expired
+                        </>
+                      )}
                     </td>
                     <td>
                       <span
@@ -471,7 +501,9 @@ export function VehicleDocumentRequestsPage() {
                 Owner Ref: <strong>{detail.ownerReferenceCode}</strong> ·
                 Category: {detail.vehicleCategory} · Operator:{" "}
                 {detail.operator?.company || "Not Assigned"} · Mode:{" "}
-                <strong>{detail.submissionMode}</strong>
+                <strong>
+                  {detail.submissionMode?.replace(/_/g, " ").toLowerCase()}
+                </strong>
                 {detail.submittedAt &&
                   ` · Submitted: ${formatDateTime(detail.submittedAt)}`}
               </div>
@@ -486,14 +518,16 @@ export function VehicleDocumentRequestsPage() {
                   ? "Close WhatsApp Assistance"
                   : "Option B: Request Admin Assistance"}
               </button>
-              <button
-                type="button"
-                className="op-btn primary"
-                disabled={busy || scanning}
-                onClick={() => void submitAllUploaded()}
-              >
-                Submit Uploaded Documents for Approval
-              </button>
+              {drafts.length > 0 && !editingDoc && (
+                <button
+                  type="button"
+                  className="op-btn primary"
+                  disabled={busy || scanning}
+                  onClick={() => void submitAllUploaded()}
+                >
+                  Send saved drafts for review ({drafts.length})
+                </button>
+              )}
             </div>
           </div>
 
@@ -628,12 +662,16 @@ export function VehicleDocumentRequestsPage() {
 
           {editingDoc && (
             <form
+              ref={editor}
+              key={editingDoc.documentType}
+              className="document-editor"
               onSubmit={(e) => void saveChecklistDoc(e, false)}
               style={{
-                border: "1px solid var(--op-border)",
+                scrollMarginTop: 90,
+                border: "1px solid #d8e1ed",
                 borderRadius: 12,
                 padding: 16,
-                background: "#fafafa",
+                background: "#f8fafc",
                 display: "grid",
                 gap: 12,
               }}
@@ -669,6 +707,35 @@ export function VehicleDocumentRequestsPage() {
                   gap: 10,
                 }}
               >
+                <strong style={{ gridColumn: "1 / -1" }}>
+                  1. Attach files · PDF, JPG or PNG, up to 8 MB each
+                </strong>
+                <label className="op-field">
+                  {editingDoc.requiresFrontAndBack
+                    ? "Front Side File (PDF/JPG/PNG)"
+                    : "Document File (PDF/JPG/PNG)"}
+                  <input
+                    type="file"
+                    disabled={busy || scanning}
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    onChange={(e) => void handleFileSelect(e, "front")}
+                  />
+                </label>
+                {editingDoc.requiresFrontAndBack && (
+                  <label className="op-field">
+                    Back Side File (PDF/JPG/PNG)
+                    <input
+                      type="file"
+                      disabled={busy || scanning}
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      onChange={(e) => void handleFileSelect(e, "back")}
+                    />
+                  </label>
+                )}
+
+                <strong style={{ gridColumn: "1 / -1" }}>
+                  2. Check document details against the original
+                </strong>
                 <label className="op-field">
                   Document Number
                   <input
@@ -714,33 +781,15 @@ export function VehicleDocumentRequestsPage() {
                     }
                   />
                   <small id="expiry-confirm-note">
-                    Confirm the expiry date against your document before saving.
-                    PDF scan reads page 1.
+                    For PDFs, only the first page is scanned.
                   </small>
                 </label>
-                <label className="op-field">
-                  {editingDoc.requiresFrontAndBack
-                    ? "Front Side File (PDF/JPG/PNG)"
-                    : "Document File (PDF/JPG/PNG)"}
-                  <input
-                    type="file"
-                    disabled={busy || scanning}
-                    accept=".pdf,.jpg,.jpeg,.png"
-                    onChange={(e) => void handleFileSelect(e, "front")}
-                  />
-                </label>
-                {editingDoc.requiresFrontAndBack && (
-                  <label className="op-field">
-                    Back Side File (PDF/JPG/PNG)
-                    <input
-                      type="file"
-                      disabled={busy || scanning}
-                      accept=".pdf,.jpg,.jpeg,.png"
-                      onChange={(e) => void handleFileSelect(e, "back")}
-                    />
-                  </label>
-                )}
               </div>
+              <p style={{ margin: 0 }}>
+                Confirm &amp; Next sends this document for verification and
+                opens the next missing document.
+              </p>
+              <strong>3. Review and send for verification</strong>
               <DocumentScanReview
                 files={reviewFiles}
                 scan={reviewScan}
@@ -777,19 +826,14 @@ export function VehicleDocumentRequestsPage() {
                   className="op-btn primary"
                   disabled={busy || scanning}
                 >
-                  {editingDoc.effectiveState === "Rejected" ||
-                  editingDoc.effectiveState === "Correction Required"
-                    ? "Confirm & Next"
-                    : "Confirm & Next"}
+                  Confirm & Next
                 </button>
               </div>
             </form>
           )}
 
           <div>
-            <h4 style={{ margin: "0 0 8px" }}>
-              Mandatory & Applicable Document Checklist
-            </h4>
+            <h4 style={{ margin: "0 0 8px" }}>Document checklist</h4>
             <div className="op-table-wrap">
               <table className="op-table">
                 <thead>

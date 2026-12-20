@@ -1,0 +1,49 @@
+.document-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  background: white;
+  border: 1px solid #dce4ee;
+  border-radius: 12px;
+  padding: 16px;
+}
+.document-summary > div {
+  flex: 1 1 110px;
+  display: grid;
+  gap: 4px;
+  align-content: space-between;
+  padding-left: 10px;
+  border-left: 3px solid #dce4ee;
+  font-size: 12px;
+  color: #536580;
+}
+.document-summary > div:first-child {
+  border-color: #b31320;
+}
+.document-summary > div > :last-child {
+  font-size: 21px;
+  font-weight: 700;
+  color: #132e50;
+}
+.document-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 14px;
+}
+.document-editor label {
+  min-width: 0;
+}
+.document-editor input[type="file"] {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  background: white;
+  padding: 12px;
+  border: 1px dashed #9bacc1;
+  border-radius: 8px;
+}
+.document-editor strong[style*="grid-column"] {
+  padding-top: 10px;
+  border-top: 1px solid #dde4ed;
+  color: #203c61;
+}

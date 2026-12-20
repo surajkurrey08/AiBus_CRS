@@ -1,5 +1,6 @@
+import "../../../../integrations/owner-connections/document-workflow.css";
 import { DocumentScanReview } from "../../../../integrations/owner-connections/DocumentScanReview";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   api,
   fetchPlatformAttachmentBlobUrl,
@@ -65,6 +66,64 @@ function fmtTime(val?: string | null) {
   }
 }
 
+function ReviewFile({ id, side }: { id: string; side: string }) {
+  const [file, setFile] = useState<{ url: string; mimeType: string } | null>(
+    null,
+  );
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let url = "";
+    async function load() {
+      try {
+        const result = await fetchPlatformAttachmentBlobUrl(id);
+        if (!active) {
+          URL.revokeObjectURL(result.url);
+          return;
+        }
+        url = result.url;
+        setFile(result);
+      } catch {
+        if (active) setFailed(true);
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [id]);
+  return (
+    <div>
+      <strong>{side}</strong>
+      {failed ? (
+        <p role="alert">
+          Preview unavailable. Close and reopen the review to retry.
+        </p>
+      ) : !file ? (
+        <p>Loading preview...</p>
+      ) : file.mimeType.includes("pdf") ? (
+        <iframe
+          title={side}
+          src={file.url}
+          style={{ width: "100%", height: "52vh", border: 0 }}
+        />
+      ) : (
+        <img
+          src={file.url}
+          alt={side}
+          style={{
+            display: "block",
+            width: "100%",
+            maxHeight: "52vh",
+            objectFit: "contain",
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
   const canAssist =
     canPlatform(user, "platform:documents:assist") ||
@@ -120,7 +179,7 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
   const [verifyTarget, setVerifyTarget] = useState<{
     doc: any;
     decision:
-      "Approved" | "Rejected" | "Correction Required" | "Not Applicable";
+      "" | "Approved" | "Rejected" | "Correction Required" | "Not Applicable";
   } | null>(null);
   const [verifyReason, setVerifyReason] = useState("");
 
@@ -192,6 +251,7 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
           `/platform/vehicle-document-requests/${keepCaseId}`,
         );
         setSelectedCase(det.data);
+        return det.data;
       }
     } catch (e: any) {
       setError(e?.message || "Failed to load vehicle document requests");
@@ -388,9 +448,7 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
           }),
         },
       );
-      setNotice(
-        `Document uploaded on behalf of owner (${uploadForm.uploadSource}). Sent to verification queue (Pending Verification).`,
-      );
+      setNotice(`${uploadForm.documentType} sent for verification.`);
       const next = (selectedCase.checklist || []).find(
         (item: any) =>
           item.documentType !== uploadForm.documentType &&
@@ -421,9 +479,31 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
     }
   }
 
+  const reviewPanel = useRef<HTMLFormElement>(null);
+  const reviewDoc = verifyTarget?.doc;
+  useEffect(() => {
+    if (reviewDoc) reviewPanel.current?.scrollIntoView?.({ block: "start" });
+  }, [reviewDoc]);
+  function needsOtherReviewer(doc: any) {
+    return Boolean(
+      selectedCase?.workflowSettings?.enforceMakerChecker &&
+      doc?.uploadedByUserId &&
+      String(doc.uploadedByUserId) === String(user.id || user.userId),
+    );
+  }
+  const reasonRequired =
+    verifyTarget?.decision === "Rejected" ||
+    verifyTarget?.decision === "Correction Required";
   async function handleVerifyDecision(e: React.FormEvent) {
     e.preventDefault();
-    if (!verifyTarget || !selectedCase) return;
+    if (
+      !verifyTarget?.decision ||
+      !selectedCase ||
+      busy ||
+      (reasonRequired && !verifyReason.trim()) ||
+      (verifyTarget.decision === "Approved" && needsOtherReviewer(reviewDoc))
+    )
+      return;
     setBusy(true);
     setError(null);
     try {
@@ -442,7 +522,14 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
       );
       setVerifyTarget(null);
       setVerifyReason("");
-      await loadQueue(selectedCase.id);
+      const refreshed = await loadQueue(selectedCase.id);
+      const next = refreshed?.checklist?.find(
+        (item: any) =>
+          item.id !== reviewDoc.id &&
+          item.effectiveState === "Pending Verification" &&
+          !needsOtherReviewer(item),
+      );
+      if (next) setVerifyTarget({ doc: next, decision: "" });
     } catch (err: any) {
       setError(err?.message || "Verification action failed");
     } finally {
@@ -460,6 +547,11 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
     }
   }
 
+  const editor = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (uploadTargetDoc) editor.current?.scrollIntoView?.({ block: "start" });
+  }, [uploadTargetDoc]);
+
   const kpis = data.kpis || {};
 
   return (
@@ -471,11 +563,12 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
         </div>
       )}
 
-      {/* 9 KPI Cards */}
       {expiryReminders.length > 0 && (
-        <section className="panel" aria-label="Document expiry reminders">
+        <details className="panel">
+          <summary style={{ padding: 14, cursor: "pointer", fontWeight: 600 }}>
+            Document expiry reminders ({expiryReminders.length})
+          </summary>
           <div className="panel-body">
-            <h3>Document expiry reminders</h3>
             <p>Contact owners to renew these documents.</p>
             <div className="table-wrap">
               <table>
@@ -500,12 +593,9 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
               </table>
             </div>
           </div>
-        </section>
+        </details>
       )}
-      <div
-        className="platform-kpis"
-        style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}
-      >
+      <div className="document-summary">
         <div>
           <span>Total Vehicle Requests</span>
           <strong>{kpis.totalVehicleRequests || 0}</strong>
@@ -554,14 +644,22 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
             gap: 10,
           }}
         >
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div
+            style={{
+              display: "flex",
+              gap: 8,
+              flexWrap: "wrap",
+              flex: "1 1 520px",
+            }}
+          >
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search Reg No, DOC-ID, Owner Name, Mobile, Operator..."
-              style={{ minWidth: 280 }}
+              style={{ flex: "2 1 250px", minWidth: 0 }}
             />
             <select
+              style={{ flex: "1 1 160px" }}
               value={submissionMode}
               onChange={(e) => setSubmissionMode(e.target.value)}
             >
@@ -582,6 +680,7 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
             <button
               type="button"
               className="btn"
+              style={{ alignSelf: "center" }}
               onClick={() => {
                 const next = !showConfig;
                 setShowConfig(next);
@@ -877,7 +976,7 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
               <th>Owner</th>
               <th>Operator</th>
               <th>Mode</th>
-              <th>Checklist (Appr / Req)</th>
+              <th>Approved / Required</th>
               <th>Assigned To</th>
               <th>Status</th>
               <th>Updated</th>
@@ -903,7 +1002,7 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
                   </div>
                 </td>
                 <td>{item.operatorName}</td>
-                <td>{item.submissionMode}</td>
+                <td>{item.submissionMode?.replace(/_/g, " ").toLowerCase()}</td>
                 <td>
                   {item.counts?.approved || 0} / {item.counts?.required || 0}
                   {item.counts?.pendingApproval > 0 &&
@@ -1028,12 +1127,20 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
                     setReviewFiles([]);
                     setReviewScan(null);
                     setReviewed(false);
+                    setVerifyTarget(null);
                     setUploadTargetDoc({});
-                    setUploadForm((f) => ({
-                      ...f,
+                    setUploadForm({
+                      documentNumber: "",
+                      issuingAuthority: "",
+                      issueDate: "",
+                      expiryDate: "",
+                      attachmentId: null,
+                      backAttachmentId: null,
+                      notes: "",
+                      saveAsDraft: false,
                       documentType: DOC_TYPES[0],
                       uploadSource: "ADMIN_ASSISTED_WHATSAPP",
-                    }));
+                    });
                   }}
                 >
                   + Upload Document on Behalf of Owner
@@ -1104,10 +1211,14 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
           {/* Admin Upload-on-Behalf Form */}
           {canAssist && uploadTargetDoc && (
             <form
+              ref={editor}
+              key={uploadForm.documentType}
+              className="document-editor"
               onSubmit={(e) => void handleUploadOnBehalfSubmit(e)}
               style={{
-                border: "1px solid #93c5fd",
-                background: "#eff6ff",
+                scrollMarginTop: 90,
+                border: "1px solid #d8e1ed",
+                background: "#f8fafc",
                 borderRadius: 10,
                 padding: 14,
                 display: "grid",
@@ -1115,7 +1226,10 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
               }}
             >
               <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <strong>Upload Vehicle Document on Behalf of Owner</strong>
+                <strong>
+                  Upload for {selectedCase.vehicleRegistration} ·{" "}
+                  {uploadForm.documentType}
+                </strong>
                 <button
                   type="button"
                   className="btn"
@@ -1147,6 +1261,9 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
                       setUploadForm({
                         ...uploadForm,
                         documentType: e.target.value,
+                        issueDate: "",
+                        issuingAuthority: "",
+                        notes: "",
                         documentNumber: "",
                         expiryDate: "",
                         attachmentId: null,
@@ -1181,6 +1298,35 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
                     </option>
                   </select>
                 </label>
+              </div>
+              <div className="document-fields">
+                <strong style={{ gridColumn: "1 / -1" }}>
+                  1. Attach files · PDF, JPG or PNG, up to 8 MB each
+                </strong>
+                <label>
+                  Front / Primary File (PDF/JPG/PNG)
+                  <input
+                    type="file"
+                    disabled={busy || scanning}
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    onChange={(e) => void handleAdminFileUpload(e, "front")}
+                  />
+                </label>
+                <label>
+                  {uploadTargetDoc.requiresFrontAndBack
+                    ? "Back file (required)"
+                    : "Back file (if applicable)"}
+                  <input
+                    type="file"
+                    disabled={busy || scanning}
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    onChange={(e) => void handleAdminFileUpload(e, "back")}
+                  />
+                </label>
+
+                <strong style={{ gridColumn: "1 / -1" }}>
+                  2. Check document details against the original
+                </strong>
                 <label>
                   Document Number
                   <input
@@ -1233,27 +1379,8 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
                     }
                   />
                   <small id="expiry-confirm-note">
-                    Confirm the expiry date against your document before saving.
-                    PDF scan reads page 1.
+                    For PDFs, only the first page is scanned.
                   </small>
-                </label>
-                <label>
-                  Front / Primary File (PDF/JPG/PNG)
-                  <input
-                    type="file"
-                    disabled={busy || scanning}
-                    accept=".pdf,.jpg,.jpeg,.png"
-                    onChange={(e) => void handleAdminFileUpload(e, "front")}
-                  />
-                </label>
-                <label>
-                  Back File (if applicable)
-                  <input
-                    type="file"
-                    disabled={busy || scanning}
-                    accept=".pdf,.jpg,.jpeg,.png"
-                    onChange={(e) => void handleAdminFileUpload(e, "back")}
-                  />
                 </label>
               </div>
               <label>
@@ -1265,6 +1392,11 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
                   }
                 />
               </label>
+              <p style={{ margin: 0 }}>
+                Confirm &amp; Next sends this document for verification and
+                opens the next missing document.
+              </p>
+              <strong>3. Review and send for verification</strong>
               <DocumentScanReview
                 files={reviewFiles}
                 scan={reviewScan}
@@ -1288,52 +1420,180 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
           {/* Verify Decision Prompt */}
           {canVerify && verifyTarget && (
             <form
-              onSubmit={(e) => void handleVerifyDecision(e)}
+              ref={reviewPanel}
+              onSubmit={handleVerifyDecision}
               style={{
-                border: "1px solid #fca5a5",
-                background: "#fef2f2",
-                borderRadius: 10,
-                padding: 14,
+                scrollMarginTop: 90,
+                padding: 18,
+                background: "#f7f9fc",
+                border: "1px solid #dae3ee",
+                borderRadius: 12,
                 display: "grid",
-                gap: 10,
+                gap: 14,
               }}
             >
-              <strong>
-                Verification Decision: {verifyTarget.decision} —{" "}
-                {verifyTarget.doc.documentType}
-              </strong>
-              <label>
-                Verification Reason / Remarks{" "}
-                {verifyTarget.decision === "Rejected" ||
-                verifyTarget.decision === "Correction Required"
-                  ? "*"
-                  : "(Optional)"}
-                <input
-                  required={
-                    verifyTarget.decision === "Rejected" ||
-                    verifyTarget.decision === "Correction Required"
-                  }
-                  value={verifyReason}
-                  onChange={(e) => setVerifyReason(e.target.value)}
-                  placeholder="Specify clear verification note or rejection reason..."
-                />
-              </label>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button
-                  type="submit"
-                  className="btn primary"
-                  disabled={busy || scanning}
-                >
-                  Confirm {verifyTarget.decision}
-                </button>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  alignItems: "center",
+                }}
+              >
+                <h3 style={{ margin: 0 }}>
+                  {selectedCase.vehicleRegistration} / {reviewDoc.documentType}
+                </h3>
                 <button
                   type="button"
                   className="btn"
+                  disabled={busy}
                   onClick={() => setVerifyTarget(null)}
                 >
-                  Cancel
+                  Close review
                 </button>
               </div>
+              {notice && <div role="status">{notice}</div>}
+              <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
+                <span>
+                  Document number{" "}
+                  <strong>{reviewDoc.documentNumber || "Missing"}</strong>
+                </span>
+                <span>
+                  Expiry{" "}
+                  <strong>
+                    {reviewDoc.expiryDate?.slice(0, 10) || "Not provided"}
+                  </strong>
+                </span>
+                <span>
+                  Uploaded by{" "}
+                  <strong>{reviewDoc.uploadedByName || "Unknown"}</strong>
+                </span>
+              </div>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns:
+                    "repeat(auto-fit,minmax(min(320px,100%),1fr))",
+                  gap: 12,
+                }}
+              >
+                {reviewDoc.attachmentId ? (
+                  <ReviewFile
+                    key={"front" + reviewDoc.attachmentId}
+                    id={reviewDoc.attachmentId}
+                    side="Front"
+                  />
+                ) : (
+                  <p>No front file attached.</p>
+                )}
+                {reviewDoc.backAttachmentId ? (
+                  <ReviewFile
+                    key={"back" + reviewDoc.backAttachmentId}
+                    id={reviewDoc.backAttachmentId}
+                    side="Back"
+                  />
+                ) : (
+                  reviewDoc.requiresFrontAndBack && <p>Back file missing.</p>
+                )}
+              </div>
+              <strong>
+                Check the files, document number and expiry date. Choose a
+                decision.
+              </strong>
+              {needsOtherReviewer(reviewDoc) && (
+                <div>Another officer must approve your upload.</div>
+              )}
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {(
+                  [
+                    "Approved",
+                    "Correction Required",
+                    "Rejected",
+                    "Not Applicable",
+                  ] as const
+                ).map((decision) => {
+                  if (
+                    decision === "Not Applicable" &&
+                    reviewDoc.requiredForVehicle === false
+                  )
+                    return null;
+                  const color =
+                    decision === "Approved"
+                      ? "#087347"
+                      : decision === "Rejected"
+                        ? "#b71928"
+                        : decision === "Correction Required"
+                          ? "#914600"
+                          : "#44546a";
+                  const active = verifyTarget.decision === decision;
+                  return (
+                    <button
+                      type="button"
+                      key={decision}
+                      className="btn"
+                      aria-pressed={active}
+                      disabled={
+                        busy ||
+                        (decision === "Approved" &&
+                          needsOtherReviewer(reviewDoc))
+                      }
+                      style={{
+                        borderColor: color,
+                        color: active ? "white" : color,
+                        background: active ? color : "white",
+                      }}
+                      onClick={() => {
+                        setVerifyTarget({ doc: reviewDoc, decision });
+                        setVerifyReason("");
+                      }}
+                    >
+                      {
+                        {
+                          Approved: "Approve",
+                          "Correction Required": "Request correction",
+                          Rejected: "Reject",
+                          "Not Applicable": "Mark N/A",
+                        }[decision]
+                      }
+                    </button>
+                  );
+                })}
+              </div>
+              {verifyTarget.decision && (
+                <>
+                  <label>
+                    {reasonRequired
+                      ? "Reason (required)"
+                      : "Remarks (optional)"}
+                    <textarea
+                      rows={2}
+                      style={{ display: "block", width: "100%" }}
+                      required={reasonRequired}
+                      value={verifyReason}
+                      onChange={(e) => setVerifyReason(e.target.value)}
+                      placeholder={
+                        reasonRequired
+                          ? "Explain what the owner needs to fix."
+                          : "Add a review note"
+                      }
+                    />
+                  </label>
+                  <div>
+                    <button
+                      className="btn primary"
+                      disabled={
+                        busy ||
+                        scanning ||
+                        (reasonRequired && !verifyReason.trim())
+                      }
+                      type="submit"
+                    >
+                      Confirm {verifyTarget.decision}
+                    </button>
+                  </div>
+                </>
+              )}
+              {error && <div role="alert">{error}</div>}
             </form>
           )}
 
@@ -1354,11 +1614,6 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
               </thead>
               <tbody>
                 {(selectedCase.checklist || []).map((doc: any) => {
-                  const uploadedByMe =
-                    selectedCase.workflowSettings?.enforceMakerChecker &&
-                    doc.uploadedByUserId &&
-                    String(doc.uploadedByUserId) ===
-                      String(user.id || user.userId);
                   return (
                     <tr key={doc.id}>
                       <td>
@@ -1391,7 +1646,10 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
                       </td>
                       <td>{doc.expiryDate || "—"}</td>
                       <td style={{ fontSize: 12 }}>
-                        <div>{doc.uploadSource || "—"}</div>
+                        <div>
+                          {doc.uploadSource?.replace(/_/g, " ").toLowerCase() ||
+                            "—"}
+                        </div>
                         <div>{doc.uploadedByName || ""}</div>
                       </td>
                       <td>
@@ -1439,6 +1697,7 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
                               setReviewFiles([]);
                               setReviewScan(doc.attachment?.scanReview || null);
                               setReviewed(false);
+                              setVerifyTarget(null);
                               setUploadTargetDoc(doc);
                               setUploadForm({
                                 documentType: doc.documentType,
@@ -1458,66 +1717,19 @@ export function AdminVehicleDocumentsPanel({ user }: { user: Identity }) {
                           </button>
                         )}
                         {canVerify && (
-                          <>
-                            <button
-                              type="button"
-                              className="btn primary"
-                              disabled={Boolean(uploadedByMe) || busy}
-                              title={
-                                uploadedByMe
-                                  ? "Maker-checker: another Verification Officer must approve documents you uploaded"
-                                  : undefined
-                              }
-                              onClick={() => {
-                                setVerifyTarget({ doc, decision: "Approved" });
-                                setVerifyReason(
-                                  "Verified and approved by Admin Verification Officer",
-                                );
-                              }}
-                            >
-                              Approve
-                            </button>
-                            <button
-                              type="button"
-                              className="btn"
-                              onClick={() => {
-                                setVerifyTarget({
-                                  doc,
-                                  decision: "Correction Required",
-                                });
-                                setVerifyReason("");
-                              }}
-                            >
-                              Correction
-                            </button>
-                            <button
-                              type="button"
-                              className="btn"
-                              onClick={() => {
-                                setVerifyTarget({ doc, decision: "Rejected" });
-                                setVerifyReason("");
-                              }}
-                            >
-                              Reject
-                            </button>
-                            {doc.requiredForVehicle !== false && (
-                              <button
-                                type="button"
-                                className="btn"
-                                onClick={() => {
-                                  setVerifyTarget({
-                                    doc,
-                                    decision: "Not Applicable",
-                                  });
-                                  setVerifyReason(
-                                    "Not applicable for this vehicle category/permit",
-                                  );
-                                }}
-                              >
-                                Mark N/A
-                              </button>
-                            )}
-                          </>
+                          <button
+                            className="btn primary"
+                            type="button"
+                            disabled={busy || scanning}
+                            onClick={() => {
+                              setVerifyReason("");
+                              setNotice("");
+                              setError(null);
+                              setVerifyTarget({ doc, decision: "" });
+                            }}
+                          >
+                            Review document
+                          </button>
                         )}
                       </td>
                     </tr>
