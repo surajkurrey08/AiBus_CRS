@@ -87,8 +87,24 @@ test('production manifest isolates TLS Redis and exposes only the loopback gatew
   assert.match(backend, /config\.REDIS_PREFIX}:socket\.io/);
   const gateway = readFileSync('deploy/nginx/gateway.conf', 'utf8');
   const route = readFileSync('deploy/nginx/public-test-proxy.inc', 'utf8');
-  assert.match(gateway, /location \^~ \/api\/v1\/public\//);
-  assert.match(gateway, /if \(\$host != partner\.bookmybus\.pro\) \{ return 404; \}/);
+  const partnerHostMap = gateway.match(/map \$host \$is_partner_host \{([^}]+)\}/)?.[1];
+  assert.ok(partnerHostMap, 'Partner hostname allowlist is defined');
+  assert.deepEqual(partnerHostMap.trim().split(/\s*;\s*/).filter(Boolean).sort(), [
+    'default 0',
+    'partner.bookmybus.pro 1',
+    'partner.tripcrs.in 1',
+  ]);
+  for (const location of [
+    '= /api/v1/public',
+    '^~ /api/v1/public/',
+    '= /internal/sandbox-portal/execute',
+    '= /internal/sandbox-portal/inventory-execute',
+    '^~ /api/v1/car/',
+    '^~ /api/v1/live-car/',
+  ]) {
+    const block = gateway.split(`location ${location} {`)[1];
+    assert.match(block ?? '', /^\s*if \(\$is_partner_host = 0\) \{ return 404; \}/, location);
+  }
   assert.match(route, /set \$public_test_api public-test-api:4000/);
   assert.match(route, /resolver 127\.0\.0\.11/);
   const dockerfile = readFileSync('Dockerfile', 'utf8');
