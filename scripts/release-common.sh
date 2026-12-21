@@ -42,15 +42,15 @@ load_release() {
 }
 compose() { docker compose --project-directory "$RELEASE" --env-file "$RELEASE/images.env" -p "$PROJECT" -f "$RELEASE/docker-compose.prod.yml" "$@"; }
 health() {
-  curl -fsS --max-time 8 -H 'Host: api.bookmybus.pro' http://127.0.0.1:5020/health/ready | grep -q '"status":"ready"' || return 1
+  curl -fsS --max-time 8 -H 'Host: api.tripcrs.in' http://127.0.0.1:5020/health/ready | grep -q '"status":"ready"' || return 1
   local host actual
-  for host in bookmybus.pro admin.bookmybus.pro partner.bookmybus.pro; do
+  for host in tripcrs.in admin.tripcrs.in owner.tripcrs.in partner.tripcrs.in; do
     actual=$(curl -fsS --max-time 8 -H "Host: $host" http://127.0.0.1:5020/deployment-revision) || return 1
     [[ $actual == "$REVISION" ]] || return 1
     curl -fsS --max-time 8 -o /dev/null -H "Host: $host" http://127.0.0.1:5020/ || return 1
   done
   if [[ -n $CAR_SANDBOX_IMAGE ]]; then
-    curl -fsS --max-time 8 -H 'Host: partner.bookmybus.pro' http://127.0.0.1:5020/api/v1/car/openapi.json | grep -q '"openapi"' || return 1
+    curl -fsS --max-time 8 -H 'Host: partner.tripcrs.in' http://127.0.0.1:5020/api/v1/car/openapi.json | grep -q '"openapi"' || return 1
   fi
 }
 wait_health() { for attempt in {1..30}; do health && return 0; sleep 2; done; return 1; }

@@ -50,7 +50,7 @@ export function OwnerConnections() {
       import.meta.env.VITE_OPERATOR_PORTAL_ORIGIN ||
         (import.meta.env.DEV
           ? "http://127.0.0.1:5173/"
-          : "https://bookmybus.pro/"),
+          : "https://tripcrs.in/"),
     );
     // Fragment keeps the invitation secret out of normal server request logs.
     url.searchParams.set("view", "standalone");

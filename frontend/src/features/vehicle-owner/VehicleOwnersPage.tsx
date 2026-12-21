@@ -12,7 +12,7 @@ import "./owners-workspace.css";
 
 const portalUrl = ["localhost", "127.0.0.1"].includes(window.location.hostname)
   ? "http://127.0.0.1:5177/"
-  : "https://owner.bookmybus.pro/";
+  : "https://owner.tripcrs.in/";
 
 const imageToken = () => authState().accessToken;
 type AssignedVehicle = {
