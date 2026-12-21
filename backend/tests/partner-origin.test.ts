@@ -19,6 +19,35 @@ const app = express().use(express.json(), cookieParser(), originGuard(config));
 app.post("/check", (_req, res) => res.json({ accepted: true }));
 app.use(errorHandler);
 describe("Partner portal origin policy", () => {
+  it("accepts configured migration origins without removing the existing origin", async () => {
+    const migrated = readConfig({
+      NODE_ENV: "test",
+      MONGODB_URI: "mongodb://127.0.0.1/unused_origin_test",
+      JWT_SECRET: "o".repeat(64),
+      WEB_ORIGIN: "https://bookmybus.pro",
+      ADDITIONAL_WEB_ORIGINS: "https://tripcrs.in, https://partner.tripcrs.in",
+    });
+    const server = express().use(originGuard(migrated));
+    server.post("/check", (_req, res) => res.sendStatus(204));
+    server.use(errorHandler);
+    for (const origin of [
+      "https://bookmybus.pro",
+      "https://tripcrs.in",
+      "https://partner.tripcrs.in",
+    ]) {
+      expect(
+        (await request(server).post("/check").set("Origin", origin)).status,
+      ).toBe(204);
+    }
+    expect(
+      (
+        await request(server)
+          .post("/check")
+          .set("Origin", "https://unlisted.tripcrs.in")
+      ).status,
+    ).toBe(403);
+  });
+
   it("allows the exact default partner development origin", async () => {
     expect(allowedWebOrigins(config)).toContain("http://127.0.0.1:5176");
     expect(

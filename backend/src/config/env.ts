@@ -31,11 +31,24 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
         .default("aibus"),
       JWT_SECRET: z.string().min(48),
       CAR_PROVIDER_JWT_SECRET: z.string().min(48).optional(),
-      CAR_SANDBOX_DEMO_OPERATOR_ID: z.string().regex(/^[a-f0-9]{24}$/).optional(),
+      CAR_SANDBOX_DEMO_OPERATOR_ID: z
+        .string()
+        .regex(/^[a-f0-9]{24}$/)
+        .optional(),
       WEB_ORIGIN: browserOrigin.default("http://127.0.0.1:5173"),
       ADMIN_WEB_ORIGIN: browserOrigin.optional(),
       PARTNER_WEB_ORIGIN: browserOrigin.optional(),
       OWNER_WEB_ORIGIN: browserOrigin.optional(),
+      ADDITIONAL_WEB_ORIGINS: z
+        .string()
+        .default("")
+        .transform((value) =>
+          value
+            .split(",")
+            .map((origin) => origin.trim())
+            .filter(Boolean),
+        )
+        .pipe(z.array(browserOrigin)),
       AGENT_WEB_ORIGIN: browserOrigin.optional(),
       SMTP_HOST: z.string().optional(),
       SMTP_PORT: z.coerce.number().default(587),
@@ -44,8 +57,13 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
       MAIL_FROM: z.string().email().default("no-reply@aibus.example"),
       UPLOAD_DIR: z.string().default("./var/uploads"),
       DOCUMENT_OCR_API_KEY: z.string().optional(),
-      VEHICLE_IMAGE_STORAGE: z.enum(["local", "cloudinary"]).default("cloudinary"),
-      CLOUDINARY_CLOUD_NAME: z.string().regex(/^[a-zA-Z0-9_-]+$/).optional(),
+      VEHICLE_IMAGE_STORAGE: z
+        .enum(["local", "cloudinary"])
+        .default("cloudinary"),
+      CLOUDINARY_CLOUD_NAME: z
+        .string()
+        .regex(/^[a-zA-Z0-9_-]+$/)
+        .optional(),
       CLOUDINARY_API_KEY: z.string().optional(),
       CLOUDINARY_API_SECRET: z.string().optional(),
       PUBLIC_API_SANDBOX: z
@@ -157,6 +175,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
         parsed.AGENT_WEB_ORIGIN,
         parsed.PARTNER_WEB_ORIGIN,
         parsed.OWNER_WEB_ORIGIN,
+        ...parsed.ADDITIONAL_WEB_ORIGINS,
       ].some((origin) => origin && !origin.startsWith("https://"))
     )
       throw new Error("Production-like dashboard origins must use HTTPS");
@@ -221,6 +240,7 @@ export const isProductionLike = (nodeEnv: Config["NODE_ENV"]) =>
 export const allowedWebOrigins = (config: Config) =>
   [
     config.WEB_ORIGIN,
+    ...config.ADDITIONAL_WEB_ORIGINS,
     config.ADMIN_WEB_ORIGIN ??
       (!isProductionLike(config.NODE_ENV) ? "http://127.0.0.1:5174" : ""),
     config.AGENT_WEB_ORIGIN,
