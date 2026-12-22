@@ -104,8 +104,7 @@ export async function createScheduledTrip(
       await assertOwnerVehicleScheduling(car, auth.operatorId!, session, { departureAt: departure, arrivalAt });
 
       // Check for vehicle scheduling conflicts / overlap
-      if (
-        await M.Trip.exists({
+      const conflictingTrip = await M.Trip.findOne({
           ...owner,
           status: { $ne: "Cancelled" },
           departureAt: { $lt: arrivalAt },
@@ -118,12 +117,31 @@ export async function createScheduledTrip(
               ],
             },
           ],
-        }).session(session)
-      ) {
+        })
+        .select("tripNumber departureAt arrivalAt status")
+        .sort({ departureAt: 1, _id: 1 })
+        .session(session)
+        .lean<{
+          _id: mongoose.Types.ObjectId;
+          tripNumber?: string;
+          status: string;
+          departureAt: Date;
+          arrivalAt?: Date | null;
+        } | null>();
+      if (conflictingTrip) {
+        const formatTime = new Intl.DateTimeFormat("en-IN", {
+          timeZone: "Asia/Kolkata",
+          dateStyle: "medium",
+          timeStyle: "short",
+        });
+        const savedDeparture = formatTime.format(conflictingTrip.departureAt);
+        const savedArrival = conflictingTrip.arrivalAt
+          ? formatTime.format(conflictingTrip.arrivalAt)
+          : "arrival unavailable";
         fail(
           409,
           "CAR_SCHEDULE_CONFLICT",
-          "This vehicle is already assigned to an overlapping trip",
+          `This vehicle is already assigned to an overlapping trip ${conflictingTrip.tripNumber || conflictingTrip._id} (${conflictingTrip.status}, ${savedDeparture} to ${savedArrival}, IST)`,
         );
       }
 
