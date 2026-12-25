@@ -1294,44 +1294,69 @@ export function BookingCounter({
                     type="button"
                     key={t.id}
                     disabled={busy || !!hold || !t.capabilities.inventory}
-                    className={`counter-trip-option ${trip?.id === t.id ? "selected" : ""}`}
+                    className={`counter-trip-option ${trip?.id === t.id ? "selected" : ""} ${!t.bookingOpen ? "is-stopped" : ""}`}
                     aria-pressed={trip?.id === t.id}
                     onClick={() => selectTrip(t)}
                   >
-                    <div className="counter-trip-option-head">
-                      <strong>
-                        {t.busName && t.busName !== "Bus unavailable"
+                    <div className="crs-trip-col-route">
+                      <div className="counter-route-line">
+                        <b>{time(t.departureAt)}</b>
+                        <span className="crs-route-stops">
+                          <span>{t.source}</span>
+                          <ArrowRight size={11} aria-hidden="true" />
+                          <span>{t.destination}</span>
+                        </span>
+                        <b>{time(t.arrivalAt)}</b>
+                      </div>
+                      <small className="crs-trip-sub">
+                        Trip {t.id.slice(-8).toUpperCase()} ·{" "}
+                        <span className={t.bookingOpen ? "crs-status-open" : "crs-status-stopped"}>
+                          {t.bookingOpen ? "Open for booking" : "Booking stopped"}
+                        </span>
+                      </small>
+                    </div>
+                    <div
+                      className="crs-trip-col-vehicle"
+                      title={`${t.registration ? `${t.registration} · ` : ""}${
+                        t.busName && t.busName !== "Bus unavailable"
                           ? t.busName
                           : t.registration
                             ? `Car (${t.registration})`
-                            : "Car"}
-                      </strong>
-                      <span>
-                        {t.availableSeats ?? "—"} / {t.totalSeats ?? "—"}{" "}
-                        available
-                      </span>
+                            : "Car"
+                      } · ${t.busType}`}
+                    >
+                      <div className="crs-trip-vehicle-top">
+                        {t.registration && (
+                          <span className="crs-reg-chip">{t.registration}</span>
+                        )}
+                        <strong className="crs-vehicle-name">
+                          {t.busName && t.busName !== "Bus unavailable"
+                            ? t.busName
+                            : t.registration
+                              ? `Car (${t.registration})`
+                              : "Car"}
+                        </strong>
+                      </div>
+                      <small className="crs-trip-sub">{t.busType}</small>
                     </div>
-                    <div className="counter-route-line">
-                      <b>{time(t.departureAt)}</b>
-                      <span>{t.source}</span>
-                      <ArrowRight size={13} />
-                      <span>{t.destination}</span>
-                      <b>{time(t.arrivalAt)}</b>
-                    </div>
-                    <div className="counter-trip-option-foot">
-                      <span>
-                        {t.registration} · {t.busType}
+                    <div className="crs-trip-col-meta">
+                      <span
+                        className={`crs-avail-pill ${
+                          t.availableSeats === 0
+                            ? "is-full"
+                            : !t.bookingOpen
+                              ? "is-stopped"
+                              : ""
+                        }`}
+                      >
+                        {t.availableSeats ?? "—"} / {t.totalSeats ?? "—"} available
                       </span>
-                      <strong>
+                      <strong className="crs-trip-fare">
                         {t.baseFarePaise === null
                           ? "Provider unavailable"
                           : money(t.baseFarePaise / 100)}
                       </strong>
                     </div>
-                    <small>
-                      Trip {t.id.slice(-8).toUpperCase()} ·{" "}
-                      {t.bookingOpen ? "Open for booking" : "Booking stopped"}
-                    </small>
                   </button>
                 ))
               )}

@@ -83,7 +83,13 @@ export const Trip = model(
     { keys: { operatorId: 1, fleetOwnerId: 1, journeyDate: 1 } },
     { keys: { operatorId: 1, status: 1, departureAt: 1 } },
     { keys: { carId: 1, departureAt: 1 } },
-    { keys: { busId: 1, departureAt: 1 }, options: { unique: true, sparse: true } },
+    {
+      keys: { busId: 1, departureAt: 1 },
+      options: {
+        unique: true,
+        partialFilterExpression: { busId: { $type: "objectId" } },
+      },
+    },
     {
       keys: { operatorId: 1, serviceId: 1, journeyDate: 1 },
       options: {
