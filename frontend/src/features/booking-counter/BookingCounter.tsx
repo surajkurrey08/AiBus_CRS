@@ -181,6 +181,7 @@ export function BookingCounter({
       id: string;
       pnr?: string;
     } | null>(null),
+    [resultTicketOpen, setResultTicketOpen] = useState(false),
     [refreshVersion, setRefreshVersion] = useState(0);
   const [operation, setOperation] = useState<
       | "stop"
@@ -1605,25 +1606,24 @@ export function BookingCounter({
                         flexWrap: "wrap",
                       }}
                     >
-                      <a
-                        href={`/api/v1/operator/bookings/${result.id}/ticket.html`}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
                         className="btn primary"
+                        onClick={() => setResultTicketOpen(true)}
                         style={{
                           display: "inline-flex",
                           alignItems: "center",
                           gap: "6px",
-                          textDecoration: "none",
                         }}
                       >
                         <Ticket size={14} />
-                        View & Print Ticket
-                      </a>
+                        View &amp; Print Ticket
+                      </button>
                       <button
                         type="button"
                         className="btn"
                         onClick={() => {
+                          setResultTicketOpen(false);
                           setResult(null);
                           setSelected([]);
                           setHold(null);
@@ -1636,6 +1636,12 @@ export function BookingCounter({
                     </div>
                   )}
                 </div>
+                {resultTicketOpen && (
+                  <TicketDialog
+                    booking={{ id: result.id, pnr: result.pnr } as CounterBooking}
+                    onClose={() => setResultTicketOpen(false)}
+                  />
+                )}
               </Panel>
             ) : hold && trip ? (
               <Panel
